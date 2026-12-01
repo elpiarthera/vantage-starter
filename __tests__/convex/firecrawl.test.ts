@@ -70,7 +70,7 @@ describe("firecrawlScrape", () => {
 		// Proves the request actually went to Firecrawl's API, not the target
 		// site directly (that would be the un-fixed native-fetch behavior).
 		expect(fetchMock).toHaveBeenCalledWith(
-			"https://api.firecrawl.dev/v1/scrape",
+			"https://api.firecrawl.dev/v2/scrape",
 			expect.objectContaining({
 				method: "POST",
 				headers: expect.objectContaining({
