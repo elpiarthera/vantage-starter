@@ -46,7 +46,7 @@ export interface FirecrawlScrapeResult {
 	finalUrl: string;
 }
 
-const FIRECRAWL_SCRAPE_ENDPOINT = "https://api.firecrawl.dev/v1/scrape";
+const FIRECRAWL_SCRAPE_ENDPOINT = "https://api.firecrawl.dev/v2/scrape";
 
 interface FirecrawlScrapeResponse {
 	success?: boolean;
