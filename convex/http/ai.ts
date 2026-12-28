@@ -19,8 +19,9 @@
 import { gateway } from "@ai-sdk/gateway";
 import { type ModelMessage, streamText } from "ai";
 import { DEFAULT_CHAT_MODEL } from "../../lib/ai/models";
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import { httpAction } from "../_generated/server";
+import { chargeCreditsOrRefuse } from "./creditGate";
 
 const CREDIT_COST_ACTION_TYPE = "chat_message";
 
@@ -86,17 +87,11 @@ export const chat = httpAction(async (ctx, request) => {
 	const resolvedModelId = modelId ?? DEFAULT_CHAT_MODEL;
 
 	// 3. Deduct credits (looks up cost by actionType in creditCosts table)
-	try {
-		await ctx.runMutation(internal.credits.deductCredits, {
-			clerkUserId: identity.subject,
-			actionType: CREDIT_COST_ACTION_TYPE,
-		});
-	} catch (err) {
-		return new Response(
-			JSON.stringify({ error: "Insufficient credits", detail: String(err) }),
-			{ status: 402, headers: { "Content-Type": "application/json" } },
-		);
-	}
+	const creditRefusal = await chargeCreditsOrRefuse(ctx, {
+		clerkUserId: identity.subject,
+		actionType: CREDIT_COST_ACTION_TYPE,
+	});
+	if (creditRefusal) return creditRefusal;
 
 	// 4. Stream
 	try {

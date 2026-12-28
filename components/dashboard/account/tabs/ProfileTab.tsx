@@ -34,6 +34,10 @@ import { Switch } from "@/components/ui/switch";
 import { useDevice } from "@/contexts/DeviceContext";
 import { api } from "@/convex/_generated/api";
 import { usePathname, useRouter } from "@/i18n/routing";
+import {
+	DELETE_ACCOUNT_ERROR_CODES,
+	getDeleteAccountErrorCode,
+} from "@/lib/account-deletion/errors";
 
 // Inline SVG icons — no icon library
 function IconAlertTriangle({ className }: { className?: string }) {
@@ -306,9 +310,19 @@ export function ProfileTab({ user }: ProfileTabProps) {
 			await signOut({ redirectUrl: "/sign-in" });
 		} catch (error) {
 			setIsDeleting(false);
-			toast.error(
-				error instanceof Error ? error.message : t("delete_failed_toast"),
-			);
+			// Never show error.message: Convex hides plain-error text in production
+			// and an internal message is not for the customer. Recognise the
+			// billing refusals by their code.
+			const code = getDeleteAccountErrorCode(error);
+			if (code === DELETE_ACCOUNT_ERROR_CODES.SUBSCRIPTION_CANCEL_FAILED) {
+				toast.error(t("delete_failed_billing_toast"));
+			} else if (
+				code === DELETE_ACCOUNT_ERROR_CODES.SUBSCRIPTION_NEEDS_ATTENTION
+			) {
+				toast.error(t("delete_blocked_billing_toast"));
+			} else {
+				toast.error(t("delete_failed_toast"));
+			}
 		}
 	};
 

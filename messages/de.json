@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Dauerhaft löschen",
 		"cancel": "Abbrechen",
 		"delete_success_toast": "Konto erfolgreich gelöscht",
-		"delete_failed_toast": "Fehler beim Löschen des Kontos"
+		"delete_failed_toast": "Fehler beim Löschen des Kontos",
+		"delete_failed_billing_toast": "Ihr Abonnement konnte nicht gekündigt werden. Ihr Konto wurde nicht gelöscht und Ihre Daten sind unverändert. Bitte versuchen Sie es in einigen Minuten erneut.",
+		"delete_blocked_billing_toast": "Ihr Abonnement hat eine ausstehende oder unbezahlte Zahlung und kann nicht automatisch gekündigt werden. Öffnen Sie das Abrechnungsportal, um es zu begleichen oder zu kündigen, und löschen Sie danach Ihr Konto."
 	},
 	"subscription_tab": {
 		"current_plan": "Aktueller Plan",
