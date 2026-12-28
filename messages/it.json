@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Elimina definitivamente",
 		"cancel": "Annulla",
 		"delete_success_toast": "Account eliminato con successo",
-		"delete_failed_toast": "Eliminazione account non riuscita"
+		"delete_failed_toast": "Eliminazione account non riuscita",
+		"delete_failed_billing_toast": "Non è stato possibile annullare il tuo abbonamento, quindi l'account non è stato eliminato e i tuoi dati sono intatti. Riprova tra qualche minuto.",
+		"delete_blocked_billing_toast": "Il tuo abbonamento ha un pagamento in sospeso o non riuscito e non può essere annullato automaticamente. Apri il portale di fatturazione per regolarizzarlo o annullarlo, poi elimina il tuo account."
 	},
 	"subscription_tab": {
 		"current_plan": "Piano attuale",

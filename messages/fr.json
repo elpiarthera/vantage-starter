@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Supprimer définitivement",
 		"cancel": "Annuler",
 		"delete_success_toast": "Compte supprimé avec succès",
-		"delete_failed_toast": "Échec de la suppression du compte"
+		"delete_failed_toast": "Échec de la suppression du compte",
+		"delete_failed_billing_toast": "Votre abonnement n'a pas pu être résilié : votre compte n'a pas été supprimé et vos données sont intactes. Réessayez dans quelques minutes.",
+		"delete_blocked_billing_toast": "Votre abonnement a un paiement en attente ou impayé et ne peut pas être résilié automatiquement. Ouvrez le portail de facturation pour le régler ou le résilier, puis supprimez votre compte."
 	},
 	"subscription_tab": {
 		"current_plan": "Plan actuel",

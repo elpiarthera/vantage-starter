@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Excluir permanentemente",
 		"cancel": "Cancelar",
 		"delete_success_toast": "Conta excluída com sucesso",
-		"delete_failed_toast": "Falha ao excluir a conta"
+		"delete_failed_toast": "Falha ao excluir a conta",
+		"delete_failed_billing_toast": "Não foi possível cancelar a sua subscrição, por isso a sua conta não foi excluída e os seus dados estão intactos. Tente novamente dentro de alguns minutos.",
+		"delete_blocked_billing_toast": "A sua subscrição tem um pagamento pendente ou em atraso e não pode ser cancelada automaticamente. Abra o portal de faturação para regularizá-la ou cancelá-la e, depois, exclua a sua conta."
 	},
 	"subscription_tab": {
 		"current_plan": "Plano Atual",

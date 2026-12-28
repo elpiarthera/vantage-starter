@@ -1892,6 +1892,23 @@ Four defects of a single family: a value the toolchain could have checked, never
 - Pricing: replaced non-existent `var(--accent-warm)` with grayscale tokens, fixed eyebrow typography
 - **CTA section**: New `CTASection.tsx` — ported litui.dev Cta.tsx with reveal animations, floating blobs, terminal block, i18n keys (en/fr)
 
+### Fixed (2026-12-28 — account deletion no longer erases a paying customer's data when the Polar cancellation failed; the two AI routes no longer answer "Insufficient credits" for every failure)
+
+**Cause (deletion):** `users.deleteAccount` called `api.polar.cancelCurrentSubscription` in a `try` whose `catch` logged "free user or already cancelled" for ANY error, then erased the Convex data and the Clerk user. A Polar outage, an expired token, or a subscription the component refuses to cancel was read as "free user": the data was gone and the billing could continue.
+
+**Fix (deletion):** the subscription is now READ (`api.polar.getCurrentSubscription`) and the decision is made on what it returns (`convex/lib/accountDeletion.ts`). No subscription, ended, or already set to end at period end: deletion goes on. Active or trialing and renewing: cancelled first (`revokeImmediately: true`, which is what the confirmation dialog already promised); if Polar refuses, the action throws `ConvexError({ code: "SUBSCRIPTION_CANCEL_FAILED" })` before anything is erased. Past due, unpaid, incomplete or any unknown status (still billable, and `cancelSubscription` throws "Subscription is not active" for them): `ConvexError({ code: "SUBSCRIPTION_NEEDS_ATTENTION" })`, nothing erased. A failure to read the subscription propagates. `ProfileTab` recognises the codes (`lib/account-deletion/errors.ts`) and shows a translated message in all seven `messages/` files; it no longer puts `error.message` in the toast.
+
+**Cause (routes):** `internal.credits.deductCredits` does not throw for a refusal, it RETURNS `{ success: false, error }`. `POST /ai/chat` and `POST /ai/agent` ignored that return value and only wrapped the call in `try/catch`, answering 402 "Insufficient credits" plus `String(err)` for any throw. A caller with an empty balance therefore streamed for free, and an infrastructure failure was reported as lack of credits.
+
+**Fix (routes):** `deductCredits` now declares a `returns` validator and a typed `code` (`INSUFFICIENT_CREDITS`, `UNKNOWN_ACTION_TYPE`, `CREDITS_UNAVAILABLE`, `convex/lib/creditFailure.ts`). Both routes go through `convex/http/creditGate.ts`: 402 only for `INSUFFICIENT_CREDITS`, 500 `{ "error": "Credit check failed" }` for everything else (cause in the server log, nothing internal in the body).
+
+**Tests:** `__tests__/convex/polar-delete-account.test.ts` (the old last block threw its own error and never called `deleteAccount`; replaced by tests of the real action through the real `@convex-dev/polar` component, Polar and Clerk faked at `fetch`) and `__tests__/convex/http-credit-failure.test.ts` (the real routes through the real router and the real mutation).
+
+CLASS:
+- definition: an error caught and read as a normal business state ("free user", "no credits"), followed by an irreversible or billing action; or a refusal returned as a value that the caller never reads.
+- sweep: `grep -rnE "catch( \(|\s*\{)" convex --include=*.ts | grep -v _generated | awk -F: '{print $1}' | sort | uniq -c | sort -rn` -> orchestration.ts 8, scrapeCompetitor.ts 4, scrapeClient.ts 4, http/agent.ts 3, http.ts 3, consultantProjects.ts 3, http/ai.ts 2, email.ts 2, users.ts 1, messages.ts 1, lib/firecrawl.ts 1, lib/agentAuth.ts 1, http/creditGate.ts 1. All 34 read; the two of the class are the ones fixed above.
+- remaining: 7 sites out of scope, listed in the delivery report: `convex/http.ts:113-118` and `:196` (the credit grant after a paid order is caught and logged, the webhook still answers 202 so Polar never retries), `convex/http/ai.ts:125-130` and `convex/http/agent.ts:271-276` (a generation failure after the credits were deducted returns 500 with `String(err)` and no refund), and the three `app/api/*` routes that answer 402 INSUFFICIENT_CREDITS for any `success: false` of `deductCreditsPublic`.
+
 ### Fixed
 - Hero cycling words invisible — `.text-gradient` was overriding `-webkit-text-fill-color` on animated words
 - FAQ questions empty — accordion items used `slot="trigger"` instead of `slot="header"`

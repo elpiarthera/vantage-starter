@@ -29,6 +29,7 @@ import { api, components, internal as internalGen } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { httpAction } from "../_generated/server";
 import { getWorkspaceNamespace, ragClient } from "../lib/rag";
+import { chargeCreditsOrRefuse } from "./creditGate";
 
 // Type-widen internal to allow memory module (generated after Convex codegen runs)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -122,17 +123,11 @@ export const agentChat = httpAction(async (ctx, request) => {
 		: undefined;
 
 	// 4. Deduct credits
-	try {
-		await ctx.runMutation(internalGen.credits.deductCredits, {
-			clerkUserId: identity.subject,
-			actionType: CREDIT_COST_ACTION_TYPE,
-		});
-	} catch (err) {
-		return new Response(
-			JSON.stringify({ error: "Insufficient credits", detail: String(err) }),
-			{ status: 402, headers: { "Content-Type": "application/json" } },
-		);
-	}
+	const creditRefusal = await chargeCreditsOrRefuse(ctx, {
+		clerkUserId: identity.subject,
+		actionType: CREDIT_COST_ACTION_TYPE,
+	});
+	if (creditRefusal) return creditRefusal;
 
 	// 5. Build tools
 	const agentTools: ToolSet = {};

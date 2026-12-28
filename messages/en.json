@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Delete permanently",
 		"cancel": "Cancel",
 		"delete_success_toast": "Account deleted successfully",
-		"delete_failed_toast": "Failed to delete account"
+		"delete_failed_toast": "Failed to delete account",
+		"delete_failed_billing_toast": "Your subscription could not be cancelled, so your account was not deleted and your data is untouched. Please try again in a few minutes.",
+		"delete_blocked_billing_toast": "Your subscription has a pending or unpaid payment and cannot be cancelled automatically. Open the billing portal to settle or cancel it, then delete your account."
 	},
 	"subscription_tab": {
 		"current_plan": "Current Plan",

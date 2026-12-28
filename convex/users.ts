@@ -1,4 +1,5 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import { DELETE_ACCOUNT_ERROR_CODES } from "../lib/account-deletion/errors";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -8,6 +9,7 @@ import {
 	mutation,
 	query,
 } from "./_generated/server";
+import { planSubscriptionForDeletion } from "./lib/accountDeletion";
 
 /**
  * Get the current authenticated user
@@ -386,15 +388,30 @@ export const cleanupUserData = internalMutation({
  * Delete the current user's account.
  *
  * Sequence (order is critical — user must exist in DB when Polar cancel runs):
- * 1. Cancel active Polar subscription (try/catch — free users have no subscription)
+ * 1. Read the Polar subscription and stop the billing. The decision "no
+ *    subscription" comes from READING the subscription, never from a caught
+ *    error: a Polar outage or an expired token is not a free user.
+ *    - none / already ended / already set to end at period end: go on.
+ *    - active or trialing and renewing: revoke it now (the confirmation dialog
+ *      promises an immediate cancellation, and the account is about to
+ *      disappear). If Polar refuses, throw before anything is erased.
+ *    - past due / unpaid / pending: still billable, and the component refuses
+ *      to cancel it. Throw before anything is erased.
+ *    Both refusals are a `ConvexError` carrying a code, because Convex hides
+ *    the text of a plain error in production.
  * 2. Delete all Convex data via cleanupUserData internalMutation
  * 3. Delete the Clerk user account via the Clerk Backend API
+ *
+ * Polar webhooks that arrive after step 2 do not need the erased user row:
+ * the component stores subscription events in its own tables, and the custom
+ * handlers in convex/http.ts log "User not found" and return without throwing.
  *
  * Requires CLERK_SECRET_KEY to be set in Convex env vars:
  *   npx convex env set CLERK_SECRET_KEY sk_...
  */
 export const deleteAccount = action({
 	args: {},
+	returns: v.object({ success: v.boolean(), clerkDeleted: v.boolean() }),
 	handler: async (ctx) => {
 		const identity = await ctx.auth.getUserIdentity();
 		if (!identity) {
@@ -402,16 +419,37 @@ export const deleteAccount = action({
 		}
 		const clerkUserId = identity.subject;
 
-		// Step 1: Cancel Polar subscription if active.
-		// Free users have no subscription — catch and continue.
-		try {
-			await ctx.runAction(api.polar.cancelCurrentSubscription, {});
-			console.log(`Polar subscription cancelled for ${clerkUserId}`);
-		} catch (error) {
-			console.log(
-				`No active Polar subscription for ${clerkUserId} (free user or already cancelled):`,
-				error,
+		// Step 1: stop the billing. A failure to READ the subscription propagates.
+		const subscription = await ctx.runQuery(
+			api.polar.getCurrentSubscription,
+			{},
+		);
+		const plan = planSubscriptionForDeletion(subscription);
+
+		if (plan === "blocked") {
+			console.error(
+				`Account deletion refused for ${clerkUserId}: subscription ${subscription?.status} can still be billed and cannot be cancelled automatically`,
 			);
+			throw new ConvexError({
+				code: DELETE_ACCOUNT_ERROR_CODES.SUBSCRIPTION_NEEDS_ATTENTION,
+			});
+		}
+
+		if (plan === "cancel") {
+			try {
+				await ctx.runAction(api.polar.cancelCurrentSubscription, {
+					revokeImmediately: true,
+				});
+				console.log(`Polar subscription cancelled for ${clerkUserId}`);
+			} catch (error) {
+				console.error(
+					`Account deletion refused for ${clerkUserId}: Polar cancellation failed, nothing was erased`,
+					error,
+				);
+				throw new ConvexError({
+					code: DELETE_ACCOUNT_ERROR_CODES.SUBSCRIPTION_CANCEL_FAILED,
+				});
+			}
 		}
 
 		// Step 2: Delete all Convex data (subscriptions, credits, transactions, user)

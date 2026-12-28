@@ -198,7 +198,9 @@
 		"delete_confirm_submit": "Eliminar permanentemente",
 		"cancel": "Cancelar",
 		"delete_success_toast": "Cuenta eliminada con éxito",
-		"delete_failed_toast": "Error al eliminar la cuenta"
+		"delete_failed_toast": "Error al eliminar la cuenta",
+		"delete_failed_billing_toast": "No se pudo cancelar tu suscripción, por lo que tu cuenta no se ha eliminado y tus datos siguen intactos. Inténtalo de nuevo en unos minutos.",
+		"delete_blocked_billing_toast": "Tu suscripción tiene un pago pendiente o impagado y no se puede cancelar automáticamente. Abre el portal de facturación para regularizarla o cancelarla y, después, elimina tu cuenta."
 	},
 	"subscription_tab": {
 		"current_plan": "Plan Actual",

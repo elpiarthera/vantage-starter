@@ -22,6 +22,10 @@ import {
 	query,
 } from "./_generated/server";
 import { requireAdmin } from "./lib/auth";
+import {
+	CREDIT_FAILURE_CODES,
+	creditFailureCodeValidator,
+} from "./lib/creditFailure";
 
 // ============================================
 // 1. getUserCredits (Query)
@@ -101,6 +105,21 @@ export const deductCredits = internalMutation({
 		projectName: v.optional(v.string()),
 		resourceId: v.optional(v.string()),
 	},
+	returns: v.union(
+		v.object({
+			success: v.literal(true),
+			transactionId: v.id("creditTransactions"),
+			creditsDeducted: v.number(),
+			newBalance: v.number(),
+		}),
+		v.object({
+			success: v.literal(false),
+			error: v.string(),
+			code: creditFailureCodeValidator,
+			required: v.optional(v.number()),
+			available: v.optional(v.number()),
+		}),
+	),
 	handler: async (ctx, args) => {
 		const {
 			clerkUserId,
@@ -120,8 +139,9 @@ export const deductCredits = internalMutation({
 
 		if (!creditCost || !creditCost.isActive) {
 			return {
-				success: false,
+				success: false as const,
 				error: `Unknown or inactive action type: ${actionType}`,
+				code: CREDIT_FAILURE_CODES.UNKNOWN_ACTION_TYPE,
 			};
 		}
 
@@ -172,14 +192,19 @@ export const deductCredits = internalMutation({
 		}
 
 		if (!userCredits) {
-			return { success: false, error: "Failed to get user credits" };
+			return {
+				success: false as const,
+				error: "Failed to get user credits",
+				code: CREDIT_FAILURE_CODES.CREDITS_UNAVAILABLE,
+			};
 		}
 
 		// 3. Check if user has enough credits
 		if (userCredits.balance < cost) {
 			return {
-				success: false,
+				success: false as const,
 				error: "Insufficient credits",
+				code: CREDIT_FAILURE_CODES.INSUFFICIENT_CREDITS,
 				required: cost,
 				available: userCredits.balance,
 			};
@@ -209,7 +234,7 @@ export const deductCredits = internalMutation({
 		});
 
 		return {
-			success: true,
+			success: true as const,
 			transactionId,
 			creditsDeducted: cost,
 			newBalance,
