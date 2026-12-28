@@ -68,6 +68,20 @@ CLASS:
 - sweep: `git grep -n -i "fonts.googleapis\|fonts.gstatic\|next/font/google" -- . ':!docs/example' ':!CHANGELOG.md' ':!pnpm-lock.yaml' ':!.claude'` -> only a comment in `__tests__/lib/design-system-provider-remount.test.tsx` that names the old Jest mock
 - remaining: 0 build-time font fetches
 
+### Changed (2026-12-28 — fonts: a page preloads only Geist and Geist Mono, the other 20 families load when text uses them)
+
+**Cause:** none of the 22 `next/font/local` calls set `preload`, so `next/font` preloaded one file per family on every page: 22 files, 1,522,168 bytes at first load, while the landing page shows two families (Geist, Geist Mono).
+
+**Fix:** `lib/fonts/local-fonts.ts` sets `preload: false` on the 20 other families and `preload: true` on Geist and Geist Mono. Those two are now declared once, in that file, and `app/[locale]/layout.tsx` imports them (it used to declare its own copy over the same files, which would have emitted a second, preloaded copy beside the non-preloaded one and had the browser fetch both). Their CSS variables on `<html>` are still `--font-sans` and `--font-mono`; the unused `--font-geist-sans` and `--font-geist-mono` are gone.
+
+- Still declared on every page, unchanged: all 22 families with their real name, weights, `display` and fallback metrics, so literal references (`app/ClientProviders.tsx`, `app/globals.css`, the waitlist and mission pages) keep resolving. `preload: false` only removes the `<link rel="preload">`; the browser fetches a file when text on the page uses the family. It changes the emitted file name (the `.p` suffix is dropped), nothing else.
+- Measured on the built, served site with Google Fonts blocked during the build (Chrome, font files requested while the page loads, before any interaction): `/` 22 files / 1,522,168 bytes before, 2 files / 87,900 bytes after (main: 22 files / 793,840 bytes). `/ru` and `/waitlist`: the same, 2 files / 87,900 bytes. A family used later (the font picker on `/create`, a Clerk widget in Instrument Sans or Space Grotesk) is fetched at that moment, with the `display: swap` fallback shown until it arrives. No per-page preload was added.
+
+CLASS:
+- definition: a `next/font` call whose `preload` setting is not chosen, so the page preloads a file that its first render does not use
+- sweep: `grep -rn "localFont(" . --include=*.ts --include=*.tsx --include=*.js --include=*.mjs --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=.claude | wc -l` -> 22 (all in `lib/fonts/local-fonts.ts`; no `next/font/google` call remains) and `grep -nE "^[[:space:]]preload: (true|false),$" lib/fonts/local-fonts.ts | cut -d: -f2- | sort | uniq -c` -> 20 `preload: false`, 2 `preload: true` (Geist, Geist Mono)
+- remaining: 0 next/font calls without an explicit preload setting; every call and its setting is listed above
+
 ### Changed (2026-10-25 — createRouteMatcher: test suites verified on the real primitive, middleware use kept and declared)
 
 **Defect A closed** — the three `createRouteMatcher` integration suites (`auth-middleware`, `legal-pages-public`, `global-bucket-route-public`) already run against the REAL primitive via `jest.requireActual`. The RED proof on material NOT authored by this agent confirms: injecting the malformed entry `/report*` into the first `createRouteMatcher` call in `auth-middleware.test.ts` makes the REAL Clerk primitive throw "Unexpected MODIFIER at 7, expected END" — a hand-rolled mock would silently pass. Mutation asserted with `grep` before the test run; git status clean after restore.
