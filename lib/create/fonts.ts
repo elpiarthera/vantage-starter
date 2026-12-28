@@ -1,76 +1,26 @@
+// Font instances are declared once in lib/fonts/local-fonts.ts (self-hosted
+// next/font/local) and shared with lib/design-system/fonts.ts.
 import {
-	DM_Sans,
-	Figtree,
-	Geist,
-	Geist_Mono,
-	IBM_Plex_Sans,
-	Inter,
-	JetBrains_Mono,
-	Lora,
-	Manrope,
-	Merriweather,
-	Montserrat,
-	Noto_Sans,
-	Outfit,
-	Playfair_Display,
-	Public_Sans,
-	Raleway,
-	Roboto,
-	Roboto_Slab,
-	Space_Grotesk,
-} from "next/font/google";
-
-const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const notoSans = Noto_Sans({
-	subsets: ["latin"],
-	variable: "--font-noto-sans",
-});
-const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
-const roboto = Roboto({ subsets: ["latin"], variable: "--font-roboto" });
-const raleway = Raleway({ subsets: ["latin"], variable: "--font-raleway" });
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
-const publicSans = Public_Sans({
-	subsets: ["latin"],
-	variable: "--font-public-sans",
-});
-const outfit = Outfit({ subsets: ["latin"], variable: "--font-outfit" });
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope" });
-const spaceGrotesk = Space_Grotesk({
-	subsets: ["latin"],
-	variable: "--font-space-grotesk",
-});
-const montserrat = Montserrat({
-	subsets: ["latin"],
-	variable: "--font-montserrat",
-});
-const ibmPlexSans = IBM_Plex_Sans({
-	subsets: ["latin"],
-	variable: "--font-ibm-plex-sans",
-	weight: ["400", "500", "600", "700"],
-});
-const jetbrainsMono = JetBrains_Mono({
-	subsets: ["latin"],
-	variable: "--font-jetbrains-mono",
-});
-const geistMono = Geist_Mono({
-	subsets: ["latin"],
-	variable: "--font-geist-mono",
-});
-const lora = Lora({ subsets: ["latin"], variable: "--font-lora" });
-const merriweather = Merriweather({
-	subsets: ["latin"],
-	variable: "--font-merriweather",
-	weight: ["300", "400", "700", "900"],
-});
-const robotoSlab = Roboto_Slab({
-	subsets: ["latin"],
-	variable: "--font-roboto-slab",
-});
-const playfairDisplay = Playfair_Display({
-	subsets: ["latin"],
-	variable: "--font-playfair-display",
-});
+	dmSans,
+	figtree,
+	geistMono,
+	geist as geistSans,
+	ibmPlexSans,
+	inter,
+	jetbrainsMono,
+	lora,
+	manrope,
+	merriweather,
+	montserrat,
+	notoSans,
+	outfit,
+	playfairDisplay,
+	publicSans,
+	raleway,
+	roboto,
+	robotoSlab,
+	spaceGrotesk,
+} from "@/lib/fonts/local-fonts";
 
 export type FontOption = {
 	name: string;

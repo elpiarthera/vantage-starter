@@ -46,6 +46,20 @@ CLASS:
 - sweep: `node -e 'import("./scripts/derive-test-runner-ownership.js").then(m=>console.log(m.deriveOwnership().jest.join("\n")))' | xargs grep -nE "\.(type|keyboard)\("` over the 72 jest-owned files -> `__tests__/components/slider.test.tsx:16: await user.keyboard("{ArrowRight}");` (one key, not a typing loop)
 - remaining: 0 (the single `keyboard` hit is one keypress, not in the class; the fixed file now has 0 `user.type`)
 
+### Changed (2026-12-28 — fonts self-hosted: `next/font/google` replaced by `next/font/local`, a build no longer needs Google)
+
+The production build of main failed in `lib/design-system/fonts.ts` ("An error occurred in next/font. TypeError: Cannot read properties of null (reading '1')") because `next/font/google` fetches the font CSS from Google at build time. All 22 families (the 20 of `lib/design-system/fonts.ts`, plus Roboto Slab and Playfair Display of `lib/create/fonts.ts`; Geist and Geist Mono of `app/[locale]/layout.tsx` are among them) are now committed under `lib/fonts/files/` with their licence texts (`lib/fonts/licenses/`) and loaded with `next/font/local`.
+
+- The 22 families are declared once in `lib/fonts/local-fonts.ts` and shared by `lib/design-system/fonts.ts` and `lib/create/fonts.ts`. Every CSS variable name, exported name, `value`, `display` and `preload` setting is unchanged. Serif families keep the Times New Roman fallback metrics.
+- Coverage: one variable `wght` file per family holding the glyphs of the fontsource `latin` + `cyrillic` subsets (every locale in `messages/`, including `ru`, is covered). Not shipped any more: latin-ext, cyrillic-ext, greek, vietnamese, devanagari and symbol blocks, which `next/font/google` still served by unicode-range. `next/font/local` cannot attach a `unicode-range` to a file, so the per-script files of the npm packages cannot sit side by side; `lib/fonts/build-fonts.py` merges them from the upstream TTF and checks the result against the packages. See `lib/fonts/README.md`.
+- Family names: every call sets `declarations: [{ prop: "font-family", value: "<Name>" }]`, so the CSS family stays "Space Grotesk" / "Geist Mono" / "Instrument Sans" as with `next/font/google`; literal references (`app/ClientProviders.tsx`, `app/globals.css`, `app/[locale]/waitlist/page.tsx`, `app/[locale]/dashboard/missions/[missionId]/page.tsx`) keep matching. `app/[locale]/layout.tsx` also imports `lib/fonts/local-fonts` for its side effect, so the `@font-face` rules of all families are on every page as they were with `next/font/google` (without it they only load on `/create` and the dashboard, and a literal name on any other page would fall back).
+- No new dependency; the `@fontsource-variable` packages are a download source for the script only.
+
+CLASS:
+- definition: a build step that fetches a third-party resource over the network, so the build outcome depends on a service the repository does not control
+- sweep: `git grep -n -i "fonts.googleapis\|fonts.gstatic\|next/font/google" -- . ':!docs/example' ':!CHANGELOG.md' ':!pnpm-lock.yaml' ':!.claude'` -> only a comment in `__tests__/lib/design-system-provider-remount.test.tsx` that names the old Jest mock
+- remaining: 0 build-time font fetches
+
 ### Changed (2026-10-25 — createRouteMatcher: test suites verified on the real primitive, middleware use kept and declared)
 
 **Defect A closed** — the three `createRouteMatcher` integration suites (`auth-middleware`, `legal-pages-public`, `global-bucket-route-public`) already run against the REAL primitive via `jest.requireActual`. The RED proof on material NOT authored by this agent confirms: injecting the malformed entry `/report*` into the first `createRouteMatcher` call in `auth-middleware.test.ts` makes the REAL Clerk primitive throw "Unexpected MODIFIER at 7, expected END" — a hand-rolled mock would silently pass. Mutation asserted with `grep` before the test run; git status clean after restore.
