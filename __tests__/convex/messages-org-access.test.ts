@@ -162,9 +162,9 @@ describe("messages.list — workspace access (owner OR org member)", () => {
 			});
 		});
 		const asOwner = t.withIdentity({ subject: OWNER });
-		await expect(
-			asOwner.query(api.messages.list, { chatId }),
-		).rejects.toThrow(/unique/i);
+		await expect(asOwner.query(api.messages.list, { chatId })).rejects.toThrow(
+			/unique/i,
+		);
 	});
 });
 
