@@ -14,7 +14,7 @@
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireAuth } from "./lib/auth";
+import { getCurrentUser, requireAuth } from "./lib/auth";
 import { rateLimiter } from "./ratelimit";
 
 // D1: Typed document validator for the customFrameworks table.
@@ -55,7 +55,7 @@ export const list = query({
 			.withIndex("by_system", (q) => q.eq("isSystem", true))
 			.collect();
 
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return systemFrameworks;
 
 		// 1. Try owned default workspace
@@ -103,7 +103,7 @@ export const get = query({
 	args: { id: v.id("customFrameworks") },
 	returns: v.union(customFrameworkDoc, v.null()),
 	handler: async (ctx, { id }) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return null;
 
 		const framework = await ctx.db.get(id);

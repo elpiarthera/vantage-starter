@@ -14,7 +14,7 @@
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireAuth } from "./lib/auth";
+import { getCurrentUser, requireAuth } from "./lib/auth";
 import { rateLimiter } from "./ratelimit";
 
 // D1: Typed document validator for the chats table.
@@ -61,7 +61,7 @@ export const list = query({
 		hasMore: v.boolean(),
 	}),
 	handler: async (ctx, { limit = 50 }) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return { chats: [], hasMore: false };
 
 		// 1. Try owned default workspace
@@ -106,7 +106,7 @@ export const getForCurrentWorkspace = query({
 	args: {},
 	returns: v.array(chatDoc),
 	handler: async (ctx) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return [];
 
 		// 1. Try owned default workspace
@@ -146,7 +146,7 @@ export const getByWorkspace = query({
 	args: { workspaceId: v.id("workspaces") },
 	returns: v.array(chatDoc),
 	handler: async (ctx, { workspaceId }) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return [];
 
 		const workspace = await ctx.db.get(workspaceId);
@@ -179,7 +179,7 @@ export const getById = query({
 	args: { id: v.id("chats") },
 	returns: v.union(chatDoc, v.null()),
 	handler: async (ctx, { id }) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return null;
 
 		const chat = await ctx.db.get(id);
@@ -209,7 +209,7 @@ export const listRecent = query({
 	},
 	returns: v.array(chatDoc),
 	handler: async (ctx, { workspaceId, limit = 20 }) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return [];
 
 		// Use provided workspaceId or resolve default
@@ -269,7 +269,7 @@ export const listByProject = query({
 		hasMore: v.boolean(),
 	}),
 	handler: async (ctx, args) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return { chats: [], hasMore: false };
 
 		const project = await ctx.db.get(args.projectId);

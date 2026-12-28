@@ -65,6 +65,7 @@ CLASS (Defect B):
 ### Fixed (2026-12-28 — a failure no longer reads as "no access"; only real http(s) domains pass as a website)
 
 - **`convex/messages.ts` `list`**: the access check swallowed every error, so a database failure looked like an empty chat. `convex/lib/auth.ts` now throws a typed `AccessDeniedError` for refusals; `list` still returns `[]` on those and lets anything else propagate. Error texts are unchanged.
+- **14 read queries in `chats.ts`, `projects.ts`, `customRoles.ts`, `customPersonas.ts` and `customFrameworks.ts`**: `requireAuth(ctx).catch(() => null)` hid failures the same way. They now call `getCurrentUser(ctx)`, which returns `null` for a signed-out caller and lets a failure propagate. Signed-out answers are unchanged.
 - **`lib/validation/url.ts` `normalizeUrl`**: refuses a hostname with no dot (`hello`, `https://hello`) other than `localhost`, an empty label (`..a..`), any scheme but http and https, an e-mail address (`bob@acme.com`, `mailto:…`) and a bare number (`123`, which became `0.0.0.123`). This applies to client websites and competitor URLs; rows already stored are not touched.
 - **Tests only**: a stored session title beats the mission name, an assistant message never names a session, and the fall-back daylight-saving test now uses 01:30, the slot the single-pass defect gets wrong (02:30 passed either way). The differing read and write title orders are declared in `convex/architectSessions.ts`.
 
