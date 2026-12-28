@@ -105,6 +105,17 @@ CLASS (Defect B):
 - **`lib/validation/url.ts` `normalizeUrl`**: refuses a hostname with no dot (`hello`, `https://hello`) other than `localhost`, an empty label (`..a..`), any scheme but http and https, an e-mail address (`bob@acme.com`, `mailto:…`) and a bare number (`123`, which became `0.0.0.123`). This applies to client websites and competitor URLs; rows already stored are not touched.
 - **Tests only**: a stored session title beats the mission name, an assistant message never names a session, and the fall-back daylight-saving test now uses 01:30, the slot the single-pass defect gets wrong (02:30 passed either way). The differing read and write title orders are declared in `convex/architectSessions.ts`.
 
+### Fixed (2026-12-28 — a fresh installation refused every Architect message: the price was seeded under another name)
+
+- **`convex/seed/seedCreditCosts.ts`**: the Architect price is now seeded as `architect_message`, the name `app/api/architect/chat/route.ts` charges, at 1 credit (the route comment already said "1 credit per architect message"). It was seeded as `architect_chat` at 2 credits, a name no code charges, so on a fresh installation the deduction answered "Unknown or inactive action type" and the route refused each message.
+- **Existing installations**: the seed only inserts missing rows, so a database that already holds the old `architect_chat` row keeps it. It is harmless (nothing charges it) and is not deleted. Running the seed adds `architect_message`.
+- **`__tests__/convex/credit-costs-seed-covers-charged-actions.test.ts`**: derives every charged action type from the source of `app/` and `convex/` (literals and file constants passed as `actionType` to `deductCredits`, `deductCreditsPublic`, `hasEnoughCredits`), runs the real seed and asserts each has an active, positive price. It fails if it finds no charged action or one whose name it cannot resolve.
+
+CLASS:
+- definition: a name charged by the code with no active row of that name in the seeded `creditCosts`.
+- sweep: `git grep -nE "\.credits\.(deductCredits|deductCreditsPublic|hasEnoughCredits)\b" -- app convex ':(exclude)convex/_generated'` -> 5 call sites: `app/api/architect/chat/route.ts:86` (`architect_message`), `app/api/chat/route.ts:52` (`chat_message`), `app/api/consultant/onboard/route.ts:74` (`consultant_onboard`), `convex/http/agent.ts:126` and `convex/http/ai.ts:90` (constant `chat_message`). Every name is seeded in `convex/seed/seedCreditCosts.ts`, and the new test checks it on each run.
+- remaining: 0. Seeded names no code charges yet (`mission_create`, `competitor_analysis`, `brand_kit_extraction`) are prices ahead of their callers, not a defect of this class.
+
 ### Added (2026-10-25 — characterisation test for HeroSection)
 
 test(landing): characterisation test for HeroSection (test-only) — pins title/subtitle, primary CTA /sign-up, secondary CTA github href, section landmark, terminal copy button, and badge copy before any mcpcn hero-block swap.

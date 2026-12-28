@@ -103,7 +103,9 @@ function chargedActionsIn(file: string, raw: string): ChargedAction[] {
 	for (const match of source.matchAll(CHARGE_REFERENCE)) {
 		const reference = match[1];
 		const call = enclosingCall(source, match.index ?? 0);
-		const expression = call?.match(/\bactionType\s*:\s*([^,}\n]+)/)?.[1]?.trim();
+		const expression = call
+			?.match(/\bactionType\s*:\s*([^,}\n]+)/)?.[1]
+			?.trim();
 		if (!expression) {
 			throw new Error(
 				`${file}: ${reference} is referenced but no actionType could be read from its call`,
@@ -192,7 +194,9 @@ describe("credit price seed", () => {
 		const charged = chargedActionsInRepository();
 		const t = convexTest(schema, modules);
 		await t.mutation(internal.seed.seedCreditCosts.seedCreditCosts, {});
-		const rows = await t.run(async (ctx) => ctx.db.query("creditCosts").take(500));
+		const rows = await t.run(async (ctx) =>
+			ctx.db.query("creditCosts").take(500),
+		);
 		const active = new Map(
 			rows.filter((r) => r.isActive).map((r) => [r.actionType, r.credits]),
 		);
