@@ -1,5 +1,4 @@
 import { Analytics } from "@vercel/analytics/next";
-import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import {
@@ -14,13 +13,14 @@ import { SkipLink } from "@/components/shared/SkipLink";
 import { ThemeProvider } from "@/components/theme-provider";
 import { UserSyncProvider } from "@/components/UserSyncProvider";
 import { routing } from "@/i18n/routing";
+// Puts the @font-face rules of every family on every page, as next/font/google
+// did. Code names families literally (Clerk appearance in app/ClientProviders.tsx,
+// the waitlist and mission pages, app/globals.css); without this the rules only
+// load on the routes that import the font modules. Only Geist and Geist Mono (used
+// below) are preloaded; the other families load when text uses them
+// (see lib/fonts/README.md).
+import { geist, geistMono } from "@/lib/fonts/local-fonts";
 import { ClientProviders } from "../ClientProviders";
-
-// Side-effect import: puts the @font-face rules of every family on every page,
-// as next/font/google did. Code names families literally (Clerk appearance in
-// app/ClientProviders.tsx, the waitlist and mission pages, app/globals.css);
-// without this the rules only load on the routes that import the font modules.
-import "@/lib/fonts/local-fonts";
 
 const BASE_URL =
 	process.env.NEXT_PUBLIC_SITE_URL || "https://vantagestarter.ai";
@@ -42,24 +42,6 @@ const softwareApplicationSchema = {
 		priceCurrency: "USD",
 	},
 };
-
-// Self-hosted (lib/fonts/files, see lib/fonts/README.md): the build never
-// fetches a font from Google.
-const geist = localFont({
-	src: "../../lib/fonts/files/geist.woff2",
-	weight: "100 900",
-	variable: "--font-sans",
-	declarations: [{ prop: "font-family", value: "Geist" }],
-	display: "swap",
-});
-
-const geistMono = localFont({
-	src: "../../lib/fonts/files/geist-mono.woff2",
-	weight: "100 900",
-	variable: "--font-mono",
-	declarations: [{ prop: "font-family", value: "Geist Mono" }],
-	display: "swap",
-});
 
 type Props = {
 	children: React.ReactNode;
