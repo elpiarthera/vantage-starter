@@ -54,7 +54,9 @@ export function normalizeUrl(input: string): string {
 	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
 		const parsed = new URL(trimmed);
 		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-			throw new Error(`Invalid URL: scheme "${parsed.protocol}" is not http(s)`);
+			throw new Error(
+				`Invalid URL: scheme "${parsed.protocol}" is not http(s)`,
+			);
 		}
 		assertDomain(parsed.hostname);
 		return parsed.toString();

@@ -50,12 +50,12 @@ describe("normalizeUrl — refused: the scheme is not http or https", () => {
 });
 
 describe("normalizeUrl — refused: https:// would launder it into another URL", () => {
-	it.each(["mailto:x@acme.com", "bob@acme.com"])(
-		"%s is an address, not a website",
-		(input) => {
-			expect(() => normalizeUrl(input)).toThrow();
-		},
-	);
+	it.each([
+		"mailto:x@acme.com",
+		"bob@acme.com",
+	])("%s is an address, not a website", (input) => {
+		expect(() => normalizeUrl(input)).toThrow();
+	});
 
 	it.each(["123", "1.2"])("%s is a number, not an IPv4 address", (input) => {
 		expect(() => normalizeUrl(input)).toThrow();
