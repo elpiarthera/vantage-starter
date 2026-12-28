@@ -130,6 +130,42 @@ describe("messages.list — workspace access (owner OR org member)", () => {
 		const result = await asOwner.query(api.messages.list, { chatId });
 		expect(result.length).toBe(1);
 	});
+
+	it("MUST_PASS: a signed-in caller with no users row gets no messages", async () => {
+		const asUnsynced = t.withIdentity({ subject: "user_msg_never_synced" });
+		const result = await asUnsynced.query(api.messages.list, { chatId });
+		expect(result).toEqual([]);
+	});
+
+	it("MUST_PASS: a chat whose workspace was deleted yields no messages", async () => {
+		await t.run(async (ctx) => {
+			const chat = await ctx.db.get(chatId);
+			if (!chat) throw new Error("seeded chat not found");
+			await ctx.db.delete(chat.workspaceId);
+		});
+		const asOwner = t.withIdentity({ subject: OWNER });
+		const result = await asOwner.query(api.messages.list, { chatId });
+		expect(result).toEqual([]);
+	});
+
+	it("a failure that is not a refusal propagates instead of reading as no access", async () => {
+		// A real failure, not a mock: two users rows share one clerkUserId, so
+		// the `.unique()` read inside the access check throws.
+		await t.run(async (ctx) => {
+			const now = Date.now();
+			await ctx.db.insert("users", {
+				clerkUserId: OWNER,
+				organizationId: ORG_ID,
+				email: `${OWNER}-duplicate@test.com`,
+				createdAt: now,
+				updatedAt: now,
+			});
+		});
+		const asOwner = t.withIdentity({ subject: OWNER });
+		await expect(
+			asOwner.query(api.messages.list, { chatId }),
+		).rejects.toThrow(/unique/i);
+	});
 });
 
 describe("messages.getById — workspace access (owner OR org member)", () => {

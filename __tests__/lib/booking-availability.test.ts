@@ -240,17 +240,21 @@ describe("ETA-Y: buildBookingPayload round-trips the wall-clock time through DST
 		expect(wallClock).toBe("2026-03-29 01:30");
 	});
 
-	it("fall-back 2026-10-25: 02:30 Paris slot round-trips to 2026-10-25 02:30", () => {
+	it("fall-back 2026-10-25: 01:30 Paris slot (pre-transition, CEST) round-trips to 2026-10-25 01:30", () => {
+		// 01:30 is the slot the single-pass defect gets wrong: its naive UTC
+		// instant falls after the 01:00Z transition, so one pass reads CET
+		// (+01:00) and the slot re-reads as 02:30. 02:30 itself proves nothing:
+		// it happens twice that night, so either offset round-trips to it.
 		// Anchor so 2026-10-25 is in horizon (60-day window from 2026-10-01)
 		const from = new Date(Date.UTC(2026, 9, 1)); // 2026-10-01 UTC
 		const slots = generateAvailableSlots(DST_CONFIG, from);
 		const target = slots.find(
-			(s) => s.date === "2026-10-25" && s.time === "02:30",
+			(s) => s.date === "2026-10-25" && s.time === "01:30",
 		);
-		if (!target) throw new Error("slot 02:30 on 2026-10-25 not found");
+		if (!target) throw new Error("slot 01:30 on 2026-10-25 not found");
 		const payload = buildBookingPayload(target, DST_CONFIG, from);
 		const wallClock = readParisWallClock(payload.startTime);
-		expect(wallClock).toBe("2026-10-25 02:30");
+		expect(wallClock).toBe("2026-10-25 01:30");
 	});
 });
 
