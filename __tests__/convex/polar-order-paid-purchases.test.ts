@@ -180,7 +180,7 @@ describe("order.paid webhook -> purchases (real route /polar/events)", () => {
 		errorSpy.mockRestore();
 	});
 
-	it("(d) a one_time tier WITHOUT fulfillmentKind writes no row (misconfiguration is refused, not defaulted)", async () => {
+	it("(d) a one_time tier WITHOUT fulfillmentKind writes no row and fails the delivery (misconfiguration is refused, not defaulted)", async () => {
 		const { t, convexUserId } = await setup(undefined);
 		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 		const body = orderPaidBody(convexUserId, {
@@ -188,8 +188,12 @@ describe("order.paid webhook -> purchases (real route /polar/events)", () => {
 			productId: PRODUCT_ID,
 		});
 
-		const res = await t.fetch("/polar/events", signedInit(body));
-		expect(res.status).toBe(202);
+		// The misconfiguration now fails the delivery (HTTP 500 in production) so
+		// Polar redelivers once the owner has set fulfillmentKind; see
+		// polar-paid-order-credits.test.ts for the redelivery.
+		await expect(t.fetch("/polar/events", signedInit(body))).rejects.toThrow(
+			"set fulfillmentKind",
+		);
 
 		expect(await purchaseRows(t)).toHaveLength(0);
 		expect(errorSpy).toHaveBeenCalledWith(
