@@ -25,6 +25,16 @@ import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 // ============================================================================
 
 /**
+ * A refusal: the caller is not signed in, or may not reach the row asked for.
+ *
+ * It exists so a caller that must degrade on a refusal can tell one from a
+ * failure (a database error, a corrupt row, a bug) by type, never by reading
+ * the message. `name` is deliberately left as "Error": Convex puts it in the
+ * text a client receives, and that text must not change.
+ */
+export class AccessDeniedError extends Error {}
+
+/**
  * Get the current authenticated user from the users table.
  * Returns null if not authenticated or user not found.
  */
@@ -51,7 +61,7 @@ export async function requireAuth(ctx: QueryCtx | MutationCtx) {
 	const user = await getCurrentUser(ctx);
 
 	if (!user) {
-		throw new Error("Unauthorized: Authentication required");
+		throw new AccessDeniedError("Unauthorized: Authentication required");
 	}
 
 	return user;
@@ -209,7 +219,8 @@ import type { Id } from "../_generated/dataModel";
 /**
  * Require auth AND validate workspace access.
  * Returns { user, workspace }.
- * Throws if: not authenticated, workspace not found, user has no access.
+ * Throws `AccessDeniedError` if: not authenticated, workspace not found, user
+ * has no access. Anything else it throws is a failure, not a refusal.
  *
  * DIVERGENCE FROM `@vantageos/cloud-identity` (T4): does NOT delegate to
  * `getEffectiveTenantId` (equality against a bearer-derived `TenantContext`)
@@ -228,7 +239,7 @@ export async function requireAuthWithWorkspace(
 
 	const workspace = await ctx.db.get(workspaceId);
 	if (!workspace) {
-		throw new Error("Workspace not found");
+		throw new AccessDeniedError("Workspace not found");
 	}
 
 	const isOwner = workspace.ownerId === user.clerkUserId;
@@ -238,7 +249,7 @@ export async function requireAuthWithWorkspace(
 		workspace.organizationId === user.organizationId;
 
 	if (!isOwner && !isOrgMember) {
-		throw new Error("Unauthorized: no access to this workspace");
+		throw new AccessDeniedError("Unauthorized: no access to this workspace");
 	}
 
 	return { user, workspace };

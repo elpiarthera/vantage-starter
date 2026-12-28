@@ -28,6 +28,14 @@ import { deriveTitleFromContent } from "./lib/titles";
  * stays absent (nobody named it, and we never patch from a query — Convex
  * queries are read-only) — this function's return value is what the UI
  * shows, and it is recomputed on every read rather than persisted.
+ *
+ * DECLARED DIVERGENCE — the read order is not the write order. Here: stored
+ * title, then linked mission, then first user message. In `addMessage`: first
+ * user message only, never the mission. They differ only for a session created
+ * with `existingMissionId`: it shows the mission's name until its first
+ * message, then the title derived from that message, because the stored title
+ * wins. No caller of `create` passes `existingMissionId` today, so no user can
+ * reach it; a caller that starts to must first pick one order for both sides.
  */
 async function resolveDisplayTitle(
 	ctx: QueryCtx,
@@ -130,6 +138,10 @@ export const addMessage = mutation({
 		// may ever open again, or (b) an on-open patch, which is impossible
 		// from a query (Convex queries are read-only) and would need a
 		// parallel mutation wired into every read path.
+		//
+		// This names the session from its messages only and does not look at
+		// `existingMissionId`, unlike the read side — a declared divergence,
+		// see `resolveDisplayTitle`.
 		let titlePatch: { title: string } | undefined;
 		if (!session.title && !session.isTitleCustom) {
 			const priorMessages = await ctx.db
