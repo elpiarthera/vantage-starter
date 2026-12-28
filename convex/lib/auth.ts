@@ -256,6 +256,26 @@ export async function requireAuthWithWorkspace(
 }
 
 /**
+ * Returns the mission a caller named, or refuses if it is not in `workspaceId`.
+ *
+ * Call it before storing a mission id received as an argument: the workspace
+ * check alone says nothing about the mission. A deleted mission and a foreign
+ * one get the same answer, so the refusal does not reveal which ids exist.
+ * The caller's access to `workspaceId` must already be established.
+ */
+export async function requireMissionInWorkspace(
+	ctx: QueryCtx | MutationCtx,
+	missionId: Id<"missions">,
+	workspaceId: Id<"workspaces">,
+) {
+	const mission = await ctx.db.get(missionId);
+	if (mission?.workspaceId !== workspaceId) {
+		throw new AccessDeniedError("Mission not found in this workspace");
+	}
+	return mission;
+}
+
+/**
  * Get workspace context for scoped queries.
  * Reads organizationId from users table (not raw Clerk JWT claim).
  * Returns the resolved user + their org context.

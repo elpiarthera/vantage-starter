@@ -31,8 +31,9 @@ export function CreateOperationModal({ missionId }: CreateOperationModalProps) {
 	const [type, setType] = useState<OperationType>("ai");
 	const [priority, setPriority] = useState<OperationPriority>("medium");
 
-	const workspaces = useQuery(api.workspaces.list);
-	const workspaceId = workspaces?.[0]?._id;
+	// The operation belongs to the mission's workspace, whichever one that is.
+	const mission = useQuery(api.missions.get, { id: missionId });
+	const workspaceId = mission?.workspaceId;
 	const createOperation = useMutation(api.operations.create);
 
 	const resetForm = () => {
