@@ -8,10 +8,12 @@
  * never shows the mission's name. Each refusal has its allowed twin.
  */
 
+import { type FunctionReference, getFunctionName } from "convex/server";
 import { convexTest } from "convex-test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { claimOperation } from "../../convex/http/orchestration";
 import schema from "../../convex/schema";
 
 const modules = import.meta.glob([
@@ -237,6 +239,58 @@ describe("a mission id is only usable in the mission's own workspace", () => {
 				assignedAgentId: agentId,
 			});
 			expect(await reach(ownMission)).toBe(true);
+		});
+
+		it.each([
+			{ whose: "foreign", status: 403 },
+			{ whose: "own", status: 200 },
+		])("claiming an operation of a $whose mission answers $status", async ({
+			whose,
+			status,
+		}) => {
+			const agentId = "10000;agents" as Id<"agents">;
+			const operationId = await outsider().mutation(api.operations.create, {
+				...operation,
+				workspaceId,
+				missionId: ownMission,
+				assignedAgentId: agentId,
+			});
+			await t.run(async (ctx) => {
+				if (whose === "foreign") {
+					await ctx.db.patch(operationId, { missionId: foreignMission });
+				}
+				await ctx.db.patch(foreignMission, { brief: SECRET });
+			});
+
+			// The route is not registered in convex/http.ts yet, so the handler is
+			// called directly. Only the agent's own row is stubbed.
+			const stubs: Record<string, unknown> = {
+				"agents:getById": { _id: agentId, isActive: true, token: "token" },
+				"lib/agentComposer:composeAgentSystemPrompt": "prompt",
+			};
+			const ctx = {
+				runQuery: async (
+					ref: FunctionReference<"query", "internal">,
+					args: Record<string, unknown>,
+				) => stubs[getFunctionName(ref)] ?? (await t.query(ref, args)),
+				runMutation: t.mutation,
+			};
+			const { _handler: handler } = claimOperation as unknown as {
+				_handler: (c: unknown, r: Request) => Promise<Response>;
+			};
+			const response = await handler(
+				ctx,
+				new Request("https://example.test/agent/operations/claim", {
+					method: "POST",
+					headers: { "X-Agent-Id": agentId, "X-Agent-Token": "token" },
+					body: JSON.stringify({ operationId }),
+				}),
+			);
+
+			expect(response.status).toBe(status);
+			expect(await response.text()).not.toContain(SECRET);
+			const stored = await t.run(async (c) => await c.db.get(operationId));
+			expect(stored?.status).toBe(status === 200 ? "in_progress" : "pending");
 		});
 	});
 });

@@ -6,6 +6,14 @@ All notable changes to VantageStarter are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (2026-12-28 — a mission of another workspace is refused on sessions and operations)
+
+`architectSessions.create`, `architectSessions.complete` and `operations.create` checked the caller's access to the workspace, then stored whatever mission id they received. A caller who knew the id of someone else's mission could read its name back through the session title or `operations.listAll`.
+
+- The three writes now call `requireMissionInWorkspace` (`convex/lib/auth.ts`) and answer "Mission not found in this workspace", for a deleted mission too.
+- Rows that already hold a foreign mission no longer show its name: `architectSessions.get`, `listRecent`, `operations.listAll`. The agent endpoints, not registered yet, refuse it as well.
+- `create-operation-modal.tsx` sent the first workspace of the user's list instead of the mission's. An operation created that way before this fix shows "Unknown" as its mission in `operations.listAll`, which no screen calls.
+
 ### Fixed (2026-12-28 — `@ai-sdk/react` pinned: one `ai` version, no more `"latest"` dependencies)
 
 **Cause:** commit `09d4c0b` (2026-11-25) titled `chore(deps): @vantageos/cloud-identity to latest` re-resolved the lockfile while six dependencies were declared `"latest"`, and moved `@ai-sdk/react` from 2.0.93 to 4.0.193 — a new major.
