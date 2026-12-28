@@ -400,6 +400,8 @@ type PolarSubscriptionSeed = {
 	cancelAtPeriodEnd?: boolean;
 	endedAt?: string | null;
 	withProduct?: boolean;
+	id?: string;
+	trialEnd?: string;
 };
 
 /** Seed the polar component's own tables for the Convex user. */
@@ -438,7 +440,7 @@ async function seedPolarSubscription(
 		}
 		await ctx.runMutation(components.polar.lib.createSubscription, {
 			subscription: {
-				id: TEST_SUB_ID,
+				id: seed.id ?? TEST_SUB_ID,
 				customerId: "cus_polar_1",
 				createdAt: "2026-01-01T00:00:00.000Z",
 				modifiedAt: null,
@@ -451,6 +453,7 @@ async function seedPolarSubscription(
 				cancelAtPeriodEnd: seed.cancelAtPeriodEnd ?? false,
 				startedAt: "2026-01-01T00:00:00.000Z",
 				endedAt: seed.endedAt ?? null,
+				trialEnd: seed.trialEnd,
 				productId: "prod_polar_1",
 				checkoutId: null,
 				metadata: {},
@@ -637,6 +640,50 @@ describe("deleteAccount (real action, real polar component)", () => {
 			asOwner(t).action(api.users.deleteAccount, {}),
 		).rejects.toThrow();
 
+		expect(await countRows(t)).toEqual({ users: 1, credits: 1 });
+		expect(calls).toHaveLength(0);
+	});
+
+	// Polar turns an expired trial into a paid plan at that moment; its webhook
+	// may be late or lost, so the stored row still says "trialing". The
+	// component's getCurrentSubscription hides it (null): deletion must not.
+	it("a trial past its end date, not ended, may already be billing: refuses and keeps everything", async () => {
+		const t = makeDeleteT();
+		await seedFullUserData(t);
+		await seedPolarSubscription(t, {
+			status: "trialing",
+			trialEnd: "2026-01-05T00:00:00.000Z",
+		});
+		const calls = installNetwork("ok");
+
+		const error = await rejectionOf(
+			asOwner(t).action(api.users.deleteAccount, {}),
+		);
+
+		expect(codeOf(error)).toBe("SUBSCRIPTION_CANCEL_FAILED");
+		expect(await countRows(t)).toEqual({ users: 1, credits: 1 });
+		expect(calls.filter((c) => c.host === "clerk")).toHaveLength(0);
+	});
+
+	// cancelSubscription reaches ONE subscription (the component's
+	// getCurrentSubscription is `.unique()` on customerId + endedAt null and
+	// throws on two); the other would keep charging after the erasure.
+	it("two open subscriptions: refuses before cancelling or erasing anything", async () => {
+		const t = makeDeleteT();
+		await seedFullUserData(t);
+		await seedPolarSubscription(t, { status: "active", id: "sub_a" });
+		await seedPolarSubscription(t, {
+			status: "active",
+			cancelAtPeriodEnd: true,
+			id: "sub_b",
+		});
+		const calls = installNetwork("ok");
+
+		const error = await rejectionOf(
+			asOwner(t).action(api.users.deleteAccount, {}),
+		);
+
+		expect(codeOf(error)).toBe("SUBSCRIPTION_NEEDS_ATTENTION");
 		expect(await countRows(t)).toEqual({ users: 1, credits: 1 });
 		expect(calls).toHaveLength(0);
 	});
