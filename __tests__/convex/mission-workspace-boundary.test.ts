@@ -179,13 +179,15 @@ describe("a mission id is only usable in the mission's own workspace", () => {
 			expect(await countRows("operations")).toBe(0);
 		});
 
-		it("create accepts a mission of the same workspace, and list names it", async () => {
+		it("create accepts a mission of the same workspace, and the workspace list names it", async () => {
 			await outsider().mutation(api.operations.create, {
 				...operation,
 				workspaceId,
 				missionId: ownMission,
 			});
-			const list = await outsider().query(api.operations.list, { workspaceId });
+			const list = await outsider().query(api.operations.listAll, {
+				workspaceId,
+			});
 			expect(list.map((o) => o.missionName)).toEqual([OWN]);
 		});
 
@@ -198,7 +200,9 @@ describe("a mission id is only usable in the mission's own workspace", () => {
 			await t.run(async (ctx) => {
 				await ctx.db.patch(id, { missionId: foreignMission });
 			});
-			const list = await outsider().query(api.operations.list, { workspaceId });
+			const list = await outsider().query(api.operations.listAll, {
+				workspaceId,
+			});
 			expect(list.map((o) => o.missionName)).toEqual(["Unknown"]);
 		});
 

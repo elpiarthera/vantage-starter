@@ -12,7 +12,9 @@ import type { Id } from "@/convex/_generated/dataModel";
 const mockCreate = jest.fn().mockResolvedValue("operation_1");
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("sonner", () => ({
+	toast: { success: jest.fn(), error: jest.fn() },
+}));
 jest.mock("@/convex/_generated/api", () => ({
 	api: {
 		workspaces: { list: "workspaces.list" },
