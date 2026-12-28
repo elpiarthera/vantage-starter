@@ -14,7 +14,7 @@
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireAuth } from "./lib/auth";
+import { getCurrentUser, requireAuth } from "./lib/auth";
 import { rateLimiter } from "./ratelimit";
 
 // D1: Typed document validator for the customRoles table.
@@ -54,7 +54,7 @@ export const list = query({
 			.withIndex("by_system", (q) => q.eq("isSystem", true))
 			.collect();
 
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return systemRoles;
 
 		// 1. Try owned default workspace
@@ -112,7 +112,7 @@ export const get = query({
 		}
 
 		// S3: user-created roles require workspace access (owner or org member)
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return null;
 
 		if (!role.workspaceId) return null;

@@ -15,7 +15,11 @@
 
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireAuth, requireAuthWithWorkspace } from "./lib/auth";
+import {
+	getCurrentUser,
+	requireAuth,
+	requireAuthWithWorkspace,
+} from "./lib/auth";
 import { rateLimiter } from "./ratelimit";
 
 // D1: Typed document validator for the projects table.
@@ -60,7 +64,7 @@ export const list = query({
 	},
 	returns: v.array(projectDoc),
 	handler: async (ctx, args) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return [];
 
 		// Workspace resolution — supports owner and org member
@@ -122,7 +126,7 @@ export const get = query({
 	args: { id: v.id("projects") },
 	returns: v.union(projectDoc, v.null()),
 	handler: async (ctx, args) => {
-		const user = await requireAuth(ctx).catch(() => null);
+		const user = await getCurrentUser(ctx);
 		if (!user) return null;
 
 		const project = await ctx.db.get(args.id);
