@@ -420,10 +420,21 @@ export const deleteAccount = action({
 		const clerkUserId = identity.subject;
 
 		// Step 1: stop the billing. A failure to READ the subscription propagates.
-		const subscription = await ctx.runQuery(
-			api.polar.getCurrentSubscription,
-			{},
+		const openSubscriptions = await ctx.runQuery(
+			internal.polar.getOpenSubscriptions,
+			{ clerkUserId },
 		);
+		// The cancellation reaches ONE subscription: with two open ones the other
+		// would keep charging after the erasure.
+		if (openSubscriptions.length > 1) {
+			console.error(
+				`Account deletion refused for ${clerkUserId}: ${openSubscriptions.length} open subscriptions`,
+			);
+			throw new ConvexError({
+				code: DELETE_ACCOUNT_ERROR_CODES.SUBSCRIPTION_NEEDS_ATTENTION,
+			});
+		}
+		const subscription = openSubscriptions[0] ?? null;
 		const plan = planSubscriptionForDeletion(subscription);
 
 		if (plan === "blocked") {

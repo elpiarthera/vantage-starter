@@ -8,9 +8,10 @@
  */
 
 import { Polar } from "@convex-dev/polar";
+import { v } from "convex/values";
 import { api, components } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
-import { query } from "./_generated/server";
+import { internalQuery, query } from "./_generated/server";
 
 /**
  * User query for Polar component getUserInfo
@@ -97,6 +98,39 @@ export const getCurrentSubscription = query({
 		}
 
 		return await polar.getCurrentSubscription(ctx, { userId: user._id });
+	},
+});
+
+/**
+ * Every subscription Polar has not ended, for the account deletion. Unlike
+ * getCurrentSubscription, a trial past its end date is returned: Polar may
+ * already have turned it into a paid plan, and its webhook may be late. More
+ * than one is possible (the component's index is not unique) and is returned
+ * as such: the cancellation reaches only one of them.
+ */
+export const getOpenSubscriptions = internalQuery({
+	args: { clerkUserId: v.string() },
+	returns: v.array(
+		v.object({
+			status: v.string(),
+			cancelAtPeriodEnd: v.boolean(),
+			endedAt: v.union(v.string(), v.null()),
+		}),
+	),
+	handler: async (ctx, { clerkUserId }) => {
+		const user = await ctx.db
+			.query("users")
+			.withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", clerkUserId))
+			.first();
+		if (!user) return [];
+		const all = await polar.listAllUserSubscriptions(ctx, { userId: user._id });
+		return all
+			.filter((subscription) => subscription.endedAt === null)
+			.map(({ status, cancelAtPeriodEnd, endedAt }) => ({
+				status,
+				cancelAtPeriodEnd,
+				endedAt,
+			}));
 	},
 });
 
