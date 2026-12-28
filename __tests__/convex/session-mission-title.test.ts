@@ -275,4 +275,56 @@ describe("DORMANT ROWS: read-time derivation reaches sessions that will never wr
 		const found = sessions.find((s) => s._id === sessionId);
 		expect(found?.title?.toLowerCase()).toContain("migrate our billing");
 	});
+
+	it("a stored title wins over the linked mission's name (get and listRecent)", async () => {
+		const asOwner = t.withIdentity({ subject: OWNER });
+		const sessionId = await asOwner.mutation(api.architectSessions.create, {
+			workspaceId,
+			title: "Stored session title",
+		});
+		const missionId = await asOwner.mutation(api.missions.createFromProposal, {
+			workspaceId,
+			proposal: MINIMAL_PROPOSAL,
+		});
+		await t.run(async (ctx) => {
+			await ctx.db.patch(sessionId, { existingMissionId: missionId });
+		});
+
+		const found = await asOwner.query(api.architectSessions.get, { sessionId });
+		expect(found?.title).toBe("Stored session title");
+
+		const { sessions } = await asOwner.query(api.architectSessions.listRecent, {
+			workspaceId,
+		});
+		expect(sessions.find((s) => s._id === sessionId)?.title).toBe(
+			"Stored session title",
+		);
+	});
+
+	it("a first message from the assistant never names the session (get and listRecent)", async () => {
+		const asOwner = t.withIdentity({ subject: OWNER });
+		const sessionId = await asOwner.mutation(api.architectSessions.create, {
+			workspaceId,
+		});
+		await t.run(async (ctx) => {
+			await ctx.db.insert("architectMessages", {
+				sessionId,
+				role: "assistant",
+				content: "Welcome, which mission should we plan today?",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+			});
+		});
+
+		const found = await asOwner.query(api.architectSessions.get, { sessionId });
+		expect(found).not.toBeNull();
+		expect(found?.title).toBeUndefined();
+
+		const { sessions } = await asOwner.query(api.architectSessions.listRecent, {
+			workspaceId,
+		});
+		const listed = sessions.find((s) => s._id === sessionId);
+		expect(listed).toBeDefined();
+		expect(listed?.title).toBeUndefined();
+	});
 });
