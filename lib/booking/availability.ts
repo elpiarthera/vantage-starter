@@ -257,9 +257,16 @@ export function buildBookingPayload(
  *             on the wrong side of the transition.
  *   Pass 2 — subtract the pass-1 offset from the naive UTC to get a candidate
  *             real UTC, then re-read the zone's offset at THAT candidate.
- *             One iteration converges because timezone offsets change in
- *             integer-minute steps, so the second read lands on the correct
- *             side of every real-world DST transition.
+ *             One iteration is enough for every wall-clock time that exists:
+ *             the candidate is off by at most the size of the offset change
+ *             (an hour or less), and transitions are months apart, so the
+ *             second read is on the correct side of the nearest one.
+ *
+ * Two kinds of wall-clock time have no single right answer. A time that occurs
+ * twice (fall-back) resolves to one of its two valid offsets. A time skipped by
+ * spring-forward does not exist: it gets the pre-transition offset in zones
+ * ahead of UTC (Europe/Paris) and the post-transition one in zones behind it
+ * (America/New_York).
  */
 function resolveUtcOffset(
 	timezone: string,
@@ -304,8 +311,8 @@ function resolveUtcOffset(
 	const offsetPass1 = offsetAt(naiveUtc);
 
 	// Pass 2: apply pass-1 offset to get a candidate real-UTC instant, then
-	// re-read the offset AT THAT candidate.  One iteration is sufficient for
-	// all real-world DST rules (offsets change in whole-minute steps).
+	// re-read the offset AT THAT candidate.  One iteration is enough for every
+	// wall-clock time that exists — see the docstring above.
 	const candidateUtc = new Date(naiveUtc.getTime() - offsetPass1 * 60000);
 	const offsetPass2 = offsetAt(candidateUtc);
 

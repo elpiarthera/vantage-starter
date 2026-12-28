@@ -23,7 +23,11 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { internalMutation, mutation, query } from "./_generated/server";
-import { requireAuth, requireAuthWithWorkspace } from "./lib/auth";
+import {
+	AccessDeniedError,
+	requireAuth,
+	requireAuthWithWorkspace,
+} from "./lib/auth";
 import { deriveTitleFromContent } from "./lib/titles";
 import { rateLimiter } from "./ratelimit";
 
@@ -32,8 +36,8 @@ import { rateLimiter } from "./ratelimit";
  * missing row, no workspace access) rather than throw — same non-throwing
  * contract as agents.ts's `getUserWorkspace` helper. `requireAuthWithWorkspace`
  * throws by design (mutations/getById want a hard failure), so this wraps it
- * and swallows exactly the "no access" case into `null`, preserving `list`'s
- * existing return-shape contract with its callers.
+ * and turns exactly the refusals (`AccessDeniedError`) into `false`. Any other
+ * error is rethrown: a failure must not look like an empty chat.
  */
 async function hasWorkspaceAccess(
 	ctx: QueryCtx,
@@ -42,8 +46,9 @@ async function hasWorkspaceAccess(
 	try {
 		await requireAuthWithWorkspace(ctx, workspaceId);
 		return true;
-	} catch {
-		return false;
+	} catch (error) {
+		if (error instanceof AccessDeniedError) return false;
+		throw error;
 	}
 }
 
