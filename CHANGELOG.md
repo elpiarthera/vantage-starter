@@ -16,7 +16,7 @@ Two latent defects in `lib/booking/availability.ts` corrected under strict TDD (
 
 Both tests were RED on original code (ETA-X: assertion `1090 ≤ 1080` failed; ETA-Y spring-forward: `"2026-03-29 00:30"` ≠ `"2026-03-29 01:30"`), GREEN after fixes. `pnpm exec tsc --noEmit` → 0; `pnpm exec biome check` → 0 errors; full Vitest suite 51/51 passed; Jest 72/72 passed.
 
-### Fixed (2026-10-25 — migrate off deprecated createRouteMatcher, close Clerk debt family)
+### Changed (2026-10-25 — createRouteMatcher: test suites verified on the real primitive, middleware use kept and declared)
 
 **Defect A closed** — the three `createRouteMatcher` integration suites (`auth-middleware`, `legal-pages-public`, `global-bucket-route-public`) already run against the REAL primitive via `jest.requireActual`. The RED proof on material NOT authored by this agent confirms: injecting the malformed entry `/report*` into the first `createRouteMatcher` call in `auth-middleware.test.ts` makes the REAL Clerk primitive throw "Unexpected MODIFIER at 7, expected END" — a hand-rolled mock would silently pass. Mutation asserted with `grep` before the test run; git status clean after restore.
 
