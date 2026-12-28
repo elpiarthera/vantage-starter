@@ -11,7 +11,7 @@ All notable changes to VantageStarter are documented in this file.
 `architectSessions.create`, `architectSessions.complete` and `operations.create` checked the caller's access to the workspace, then stored whatever mission id they received. A caller who knew the id of someone else's mission could read its name back through the session title or `operations.listAll`.
 
 - The three writes now call `requireMissionInWorkspace` (`convex/lib/auth.ts`) and answer "Mission not found in this workspace", for a deleted mission too.
-- Rows that already hold a foreign mission no longer show its name: `architectSessions.get`, `listRecent`, `operations.listAll`. The agent endpoints, not registered yet, refuse it as well.
+- Rows that already hold a foreign mission no longer show its name: `architectSessions.get`, `listRecent`, `operations.listAll`. `complete` used to copy the name into the session's title: such a session is named from its first message, unless the user had renamed it. If the foreign mission was deleted since, nothing tells its copied name from an ordinary title, and it still shows. The agent endpoints, not registered yet, refuse it as well.
 - `create-operation-modal.tsx` sent the first workspace of the user's list instead of the mission's. An operation created that way before this fix shows "Unknown" as its mission in `operations.listAll`, which no screen calls.
 
 ### Fixed (2026-12-28 — `@ai-sdk/react` pinned: one `ai` version, no more `"latest"` dependencies)
