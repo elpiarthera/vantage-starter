@@ -17,8 +17,16 @@ Why one merged file: `next/font/local` writes one `@font-face` per file and cann
 Family names: every call sets `declarations: [{ prop: "font-family", value: "<Name>" }]` so the CSS
 family is the real name ("Space Grotesk", "Geist Mono"), as with next/font/google. Without it next/font/local names the family after the JS variable ("spaceGrotesk") and literal references in CSS or code no longer match.
 
-`app/[locale]/layout.tsx` imports `local-fonts.ts` for its side effect so the `@font-face` rules of all
+`app/[locale]/layout.tsx` imports `local-fonts.ts` (it uses `geist` and `geistMono` from it) so the `@font-face` rules of all
 families are on every page (as with next/font/google); otherwise they only load on the routes that import them.
+
+Preload: Geist and Geist Mono (the families the first render of every page uses) keep `preload: true`; the other 20 calls set
+`preload: false`. The `@font-face` rule is still on every page, so a literal family name in CSS or code still resolves; the browser
+fetches the file when text uses the family (with the `display: swap` fallback until it arrives) instead of at page load.
+`preload` applies to every file of a call and only changes the emitted file name (no `.p` suffix). Geist and Geist Mono are declared
+once, here: a second call over the same file in another module would emit a second, preloaded copy and the browser would fetch both.
+To preload a family a page uses at first render, set `preload: true` on its call here (that preloads it on every page), and say why.
+`next/font` calls must have literal arguments at module level, so a per-page preload cannot re-declare a family.
 
 Upstream: [google/fonts](https://github.com/google/fonts) at commit `d50d12f162efc7bde4ce60f64b03949c56c9f317`.
 Coverage reference and check: `@fontsource-variable/<package>` at the version below (OFL-1.1 /
