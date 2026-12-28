@@ -97,15 +97,35 @@ branch=$(git -C "$real" rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)
 dirty=$(git -C "$real" status --porcelain 2>/dev/null | wc -l)
 [ "$dirty" -eq 0 ] || die "$dirty uncommitted file(s) in $real — decide them first"
 
+# Counting commits against @{u} is not the question: a squash-merged branch keeps commits
+# its upstream lacks while its content is on main. Ahead of the upstream, or without one,
+# the CONTENT proof decides (post-merge-cleanup.md safe-delete protocol point 3): a merged
+# pull request for the branch whose head contains this commit, a tree identical to
+# origin/main, or the head on a remote.
+ahead=-1
 if git -C "$real" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
   ahead=$(git -C "$real" log --oneline '@{u}..HEAD' | wc -l)
-  [ "$ahead" -eq 0 ] || die "$ahead unpushed commit(s) in $real — push or land them first"
-else
+fi
+if [ "$ahead" -ne 0 ]; then
   sha=$(git -C "$real" rev-parse HEAD) || die "cannot read HEAD of $real"
   landed=no
+  unjudged=""
   if [ "$branch" != "HEAD" ]; then
-    merged_pr=$(gh pr list --state merged --head "$branch" -R "$repo" --json number --jq '.[0].number' 2>/dev/null)
-    [ -n "${merged_pr:-}" ] && landed="merged PR #$merged_pr"
+    # A branch name can be reused or committed to after a merge, so each merged head is checked.
+    merged_prs=$(gh pr list --state merged --head "$branch" -R "$repo" --limit 100 --json number,headRefOid \
+      --jq '.[] | "\(.number) \(.headRefOid)"' 2>/dev/null)
+    while read -r num oid; do
+      [ -n "$oid" ] || continue
+      if [ "$sha" != "$oid" ]; then
+        if ! git -C "$real" cat-file -e "$oid^{commit}" 2>/dev/null; then
+          unjudged="$unjudged; merged PR #$num head $oid is absent from this clone, not judged"
+          continue
+        fi
+        git -C "$real" merge-base --is-ancestor "$sha" "$oid" 2>/dev/null || continue
+      fi
+      landed="merged PR #$num"
+      break
+    done <<<"$merged_prs"
   fi
   if [ "$landed" = no ]; then
     # Trees identical to main's: there is nothing on this branch to lose.
@@ -118,7 +138,10 @@ else
   if [ "$landed" = no ]; then
     git -C "$real" branch -r --contains "$sha" 2>/dev/null | grep -q . && landed="sha on a remote"
   fi
-  [ "$landed" != no ] || die "no upstream, no merged PR, and $sha adds files main lacks — content would be lost"
+  if [ "$landed" = no ]; then
+    [ "$ahead" -gt 0 ] && die "$ahead unpushed commit(s) in $real, no merged PR contains $sha, tree differs from main — push or land them first$unjudged"
+    die "no upstream, no merged PR contains $sha, and it adds files main lacks — content would be lost$unjudged"
+  fi
   echo "landed: $landed" >&2
 fi
 
