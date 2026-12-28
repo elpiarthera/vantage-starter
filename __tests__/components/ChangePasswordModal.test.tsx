@@ -52,18 +52,59 @@ jest.mock("@clerk/nextjs", () => ({
 
 import { ChangePasswordModal } from "@/components/dashboard/account/modals/ChangePasswordModal";
 
-async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
-	await user.type(screen.getByLabelText(/current password/i), "old-pass-123");
-	await user.type(screen.getByLabelText(/^new password/i), "new-pass-456");
-	await user.type(
-		screen.getByLabelText(/confirm new password/i),
-		"new-pass-456",
+// Fills one field with a single paste, not one keystroke per character.
+//
+// What these tests assert is what the form does with the VALUES (submit,
+// validate, refuse) -- not the keystroke-by-keystroke typing path. `user.type`
+// of 36 characters costs ~10 ms per key on an idle machine (a pointer + focus
+// + keydown/keypress/input/keyup sequence, each one re-rendering the whole
+// dialog), and all of it runs inside ONE test body under jest's 5 s default
+// timeout. Under CPU contention (parallel jest workers) that fixed ~0.6 s of
+// CPU work stretches ~8x and the test is killed by the timeout -- no `waitFor`
+// ever expires, the whole test does. A paste dispatches the same `input` event
+// carrying the full value, so `onChange` and the controlled state see exactly
+// the same data with 1/12th of the events.
+async function fillField(
+	user: ReturnType<typeof userEvent.setup>,
+	field: HTMLElement,
+	value: string,
+) {
+	await user.click(field);
+	await user.paste(value);
+}
+
+async function fillForm(
+	user: ReturnType<typeof userEvent.setup>,
+	values: { current: string; next: string; confirm: string },
+) {
+	await fillField(
+		user,
+		screen.getByLabelText(/current password/i),
+		values.current,
 	);
+	await fillField(user, screen.getByLabelText(/^new password/i), values.next);
+	await fillField(
+		user,
+		screen.getByLabelText(/confirm new password/i),
+		values.confirm,
+	);
+}
+
+async function submit(user: ReturnType<typeof userEvent.setup>) {
 	await user.click(
 		screen.getByRole("button", {
 			name: en.change_password_modal.change_password_button,
 		}),
 	);
+}
+
+async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
+	await fillForm(user, {
+		current: "old-pass-123",
+		next: "new-pass-456",
+		confirm: "new-pass-456",
+	});
+	await submit(user);
 }
 
 describe("ChangePasswordModal", () => {
@@ -124,17 +165,12 @@ describe("ChangePasswordModal", () => {
 		const user = userEvent.setup();
 		render(<ChangePasswordModal isOpen onClose={onClose} />);
 
-		await user.type(screen.getByLabelText(/current password/i), "old-pass-123");
-		await user.type(screen.getByLabelText(/^new password/i), "new-pass-456");
-		await user.type(
-			screen.getByLabelText(/confirm new password/i),
-			"does-not-match",
-		);
-		await user.click(
-			screen.getByRole("button", {
-				name: en.change_password_modal.change_password_button,
-			}),
-		);
+		await fillForm(user, {
+			current: "old-pass-123",
+			next: "new-pass-456",
+			confirm: "does-not-match",
+		});
+		await submit(user);
 
 		expect(updatePasswordMock).not.toHaveBeenCalled();
 		expect(onClose).not.toHaveBeenCalled();

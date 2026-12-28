@@ -29,6 +29,23 @@ Two latent defects in `lib/booking/availability.ts` corrected under strict TDD (
 
 Both tests were RED on original code (ETA-X: assertion `1090 ≤ 1080` failed; ETA-Y spring-forward: `"2026-03-29 00:30"` ≠ `"2026-03-29 01:30"`), GREEN after fixes. `pnpm exec tsc --noEmit` → 0; `pnpm exec biome check` → 0 errors; full Vitest suite 51/51 passed; Jest 72/72 passed.
 
+### Fixed (2026-12-28 — ChangePasswordModal test: intermittent 5 s timeout in the full jest run)
+
+`__tests__/components/ChangePasswordModal.test.tsx` failed intermittently in the full parallel jest run (`Exceeded timeout of 5000 ms for a test`), passed on rerun, and always passed alone.
+
+**Cause (measured, Boat 4-core, jest pinned to one core):** each test types 36 characters with `user.type`, then queries by role and clicks, all inside ONE test body under jest's 5 s default timeout (`jest.config.ts` sets none). Idle, the body costs 0.54-0.69 s (render ~110-160 ms, each 12-char `type()` 110-170 ms, `getByRole` ~25 ms, click ~20-30 ms, both `waitFor` under 5 ms). The cost is CPU, not waiting: with 4 competing CPU-bound processes on the core the same body takes 2.87 s (typing 1.8 s); with 8 or more it exceeds 5 s and the test is killed. No `waitFor` ever expires; the test-level timeout does. A full run with parallel workers is exactly such contention. The component is not at fault.
+
+**Effect:** a red full-suite run, unrelated to any change under test, cleared only by rerun.
+
+**Fix:** the test fills each field with `user.click` + `user.paste` instead of per-character `user.type`. The same `input` event reaches `onChange` with the same values, assertions unchanged, timeout unchanged. Typing path cost 36 key sequences down to 3 pastes.
+
+**Proof:** RED command (jest pinned to core 0 beside 12 CPU-burning shells, `--maxWorkers=1`, 5 runs) 0/5 green before, 5/5 green after; 10/10 consecutive full jest runs green.
+
+CLASS:
+- definition: a single jest test body whose CPU cost scales with characters typed or events dispatched (per-keystroke `userEvent.type`/`keyboard`) and therefore runs under the 5 s default timeout with little headroom once workers compete for CPU.
+- sweep: `node -e 'import("./scripts/derive-test-runner-ownership.js").then(m=>console.log(m.deriveOwnership().jest.join("\n")))' | xargs grep -nE "\.(type|keyboard)\("` over the 72 jest-owned files -> `__tests__/components/slider.test.tsx:16: await user.keyboard("{ArrowRight}");` (one key, not a typing loop)
+- remaining: 0 (the single `keyboard` hit is one keypress, not in the class; the fixed file now has 0 `user.type`)
+
 ### Changed (2026-10-25 — createRouteMatcher: test suites verified on the real primitive, middleware use kept and declared)
 
 **Defect A closed** — the three `createRouteMatcher` integration suites (`auth-middleware`, `legal-pages-public`, `global-bucket-route-public`) already run against the REAL primitive via `jest.requireActual`. The RED proof on material NOT authored by this agent confirms: injecting the malformed entry `/report*` into the first `createRouteMatcher` call in `auth-middleware.test.ts` makes the REAL Clerk primitive throw "Unexpected MODIFIER at 7, expected END" — a hand-rolled mock would silently pass. Mutation asserted with `grep` before the test run; git status clean after restore.
