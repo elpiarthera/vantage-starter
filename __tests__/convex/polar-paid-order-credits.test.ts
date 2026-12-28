@@ -128,6 +128,7 @@ function orderBody(
 function subscriptionUpdatedBody(
 	convexUserId: string,
 	productId: string,
+	status = "active",
 ): string {
 	return JSON.stringify({
 		type: "subscription.updated",
@@ -140,7 +141,7 @@ function subscriptionUpdatedBody(
 			currency: "usd",
 			recurring_interval: "month",
 			recurring_interval_count: 1,
-			status: "active",
+			status,
 			current_period_start: ISO,
 			current_period_end: "2026-02-01T00:00:00Z",
 			current_meter_period_start: null,
@@ -239,6 +240,21 @@ const balance = (t: T) =>
 			.first();
 		return row?.balance ?? 0;
 	});
+
+/** Delete the user row but keep its id: a deleted account, as after PR #134. */
+async function deleteUser(t: T) {
+	await t.run(async (ctx) => {
+		const user = await ctx.db
+			.query("users")
+			.withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", CLERK_ID))
+			.first();
+		if (user) await ctx.db.delete(user._id);
+	});
+}
+
+/** The messages of every console.error call since `setup()`. */
+const errorLogs = () =>
+	vi.mocked(console.error).mock.calls.map((c) => c.map(String).join(" "));
 
 type Handler = (ctx: unknown, args: unknown) => Promise<unknown>;
 function hasHandler(f: unknown): f is { _handler: Handler } {
@@ -353,21 +369,20 @@ describe("order.paid", () => {
 		expect(await purchaseRows(t)).toHaveLength(1);
 	});
 
-	it("user row not found: 500 and nothing granted (temporary, Polar retries)", async () => {
+	it("deleted user: 202, nothing granted, one error log naming the order and the user and asking for a refund", async () => {
 		const { t, convexUserId } = await setup();
-		await t.run(async (ctx) => {
-			const user = await ctx.db
-				.query("users")
-				.withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", CLERK_ID))
-				.first();
-			if (user) await ctx.db.delete(user._id);
-		});
+		await deleteUser(t);
 
 		const res = await deliver(t, paid(convexUserId, "ord_no_user"));
 
-		expect(res.status).toBe(500);
-		expect(res.error).toContain("not found");
+		expect(res).toEqual({ status: 202 });
 		expect(await transactions(t)).toHaveLength(0);
+		expect(await purchaseRows(t)).toHaveLength(0);
+		const logs = errorLogs();
+		expect(logs).toHaveLength(1);
+		expect(logs[0]).toContain("ord_no_user");
+		expect(logs[0]).toContain(convexUserId);
+		expect(logs[0]).toContain("refund");
 	});
 
 	it("paid product missing from subscriptionTiers: 500, then credited once the tier exists", async () => {
@@ -580,20 +595,19 @@ describe("order.created (subscription renewal)", () => {
 		expect(await transactions(t)).toHaveLength(0);
 	});
 
-	it("user row not found: 500, nothing granted", async () => {
+	it("deleted user: 202, nothing granted, one error log naming the order and the user and asking for a refund", async () => {
 		const { t, convexUserId } = await setup(planTier);
-		await t.run(async (ctx) => {
-			const user = await ctx.db
-				.query("users")
-				.withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", CLERK_ID))
-				.first();
-			if (user) await ctx.db.delete(user._id);
-		});
+		await deleteUser(t);
 
 		const res = await deliver(t, renewal(convexUserId, "ord_renew_no_user"));
 
-		expect(res.status).toBe(500);
+		expect(res).toEqual({ status: 202 });
 		expect(await transactions(t)).toHaveLength(0);
+		const logs = errorLogs();
+		expect(logs).toHaveLength(1);
+		expect(logs[0]).toContain("ord_renew_no_user");
+		expect(logs[0]).toContain(convexUserId);
+		expect(logs[0]).toContain("refund");
 	});
 
 	it("customer without userId metadata: 202, nothing granted", async () => {
@@ -659,22 +673,21 @@ describe("subscription.updated (tier change)", () => {
 		expect(res.error).toContain("not an active row of subscriptionTiers");
 	});
 
-	it("user row not found: 500", async () => {
+	it("deleted user, status canceled (as after account deletion): 202, one error log, no credits row created", async () => {
 		const { t, convexUserId } = await setup(planTier);
-		await t.run(async (ctx) => {
-			const user = await ctx.db
-				.query("users")
-				.withIndex("by_clerk_user_id", (q) => q.eq("clerkUserId", CLERK_ID))
-				.first();
-			if (user) await ctx.db.delete(user._id);
-		});
+		await deleteUser(t);
 
 		const res = await deliver(
 			t,
-			subscriptionUpdatedBody(convexUserId, PLAN_PRODUCT),
+			subscriptionUpdatedBody(convexUserId, PLAN_PRODUCT, "canceled"),
 		);
 
-		expect(res.status).toBe(500);
-		expect(res.error).toContain("not found");
+		expect(res).toEqual({ status: 202 });
+		expect(errorLogs()).toHaveLength(1);
+		expect(errorLogs()[0]).toContain(convexUserId);
+		const rows = await t.run(async (ctx) =>
+			ctx.db.query("userCredits").collect(),
+		);
+		expect(rows).toHaveLength(0);
 	});
 });

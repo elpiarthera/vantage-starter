@@ -28,14 +28,20 @@ const http = httpRouter();
  * write runs in its own committed mutation before the handler, and is an
  * upsert guarded by modifiedAt, so a redelivery repeats it harmlessly. So:
  *  - RETRY (throw): anything a later delivery can fix. An unexpected error, a
- *    user row that is not there yet, a paid product missing (or disabled) in
- *    subscriptionTiers, a one_time tier without fulfillmentKind. The grant
+ *    paid product missing (or disabled) in subscriptionTiers, a one_time tier
+ *    without fulfillmentKind. The grant
  *    mutations are idempotent per polarOrderId, so a redelivery never grants
  *    twice. Polar's delivery log then shows the failure and offers a redeliver
  *    button once the owner has repaired the configuration.
  *  - ACCEPT (return + console.error): an event no retry can change. A
  *    customer with no userId metadata (not created by this app), an order
- *    with no product, a tier that grants nothing by design.
+ *    with no product, a tier that grants nothing by design, and a user row
+ *    that no longer exists: customer.metadata.userId is our own Convex id, so
+ *    the row existed and a missing one is a deleted account, never "not synced
+ *    yet". Retrying it would fail ten times per deleted subscriber (the
+ *    account deletion cancels the subscription, so subscription.updated
+ *    always arrives after the row is gone) and Polar would disable the
+ *    endpoint.
  * Polar disables an endpoint after 10 consecutive failed events: keep the
  * retry list to cases a later delivery can fix.
  */
@@ -72,10 +78,11 @@ polar.registerRoutes(http, {
 				convexUserId,
 			});
 			if (!user) {
-				// Temporary: the account row may not be synced yet. Retry.
-				throw new Error(
-					`order.paid ${orderId}: user ${convexUserId} not found, Polar will redeliver`,
+				// A deleted account: final, a retry cannot bring the row back.
+				console.error(
+					`order.paid ${orderId}: PAID order for user ${convexUserId} who has no account any more, nothing credited, refund it in Polar`,
 				);
+				return;
 			}
 
 			// @polar-sh/sdk 0.49: Order.productId is nullable (orders without a product).
@@ -187,9 +194,11 @@ polar.registerRoutes(http, {
 				convexUserId,
 			});
 			if (!user) {
-				throw new Error(
-					`order.created ${orderId}: user ${convexUserId} not found, Polar will redeliver`,
+				// A deleted account: final, same reason as order.paid.
+				console.error(
+					`order.created ${orderId}: PAID renewal for user ${convexUserId} who has no account any more, nothing credited, refund it in Polar`,
 				);
+				return;
 			}
 
 			// No try/catch, same reason as order.paid.
@@ -261,10 +270,12 @@ polar.registerRoutes(http, {
 			});
 
 			if (!user) {
-				// The tier change below would be lost. Retry.
-				throw new Error(
-					`subscription.updated ${event.data.id}: user ${convexUserId} not found, Polar will redeliver`,
+				// A deleted account (the deletion cancels the subscription first):
+				// nothing left to update.
+				console.error(
+					`subscription.updated ${event.data.id}: user ${convexUserId} has no account any more, nothing to update`,
 				);
+				return;
 			}
 
 			// Handle tier changes (upgrade / downgrade / trial start).
