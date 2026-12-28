@@ -165,6 +165,48 @@ describe("a mission id is only usable in the mission's own workspace", () => {
 			expect(list.sessions.map((s) => s._id)).toEqual([sessionId]);
 			expect(JSON.stringify([session, list])).not.toContain(SECRET);
 		});
+
+		it.each([
+			{ stored: SECRET, isTitleCustom: undefined, shown: "Plan the launch" },
+			{
+				stored: "My name for it",
+				isTitleCustom: true,
+				shown: "My name for it",
+			},
+		])('a session completed on a foreign mission before the check shows "$shown"', async ({
+			stored,
+			isTitleCustom,
+			shown,
+		}) => {
+			const sessionId = await outsider().mutation(
+				api.architectSessions.create,
+				{ workspaceId },
+			);
+			await outsider().mutation(api.architectSessions.addMessage, {
+				sessionId,
+				role: "user",
+				content: "Plan the launch",
+			});
+			// The row as `complete` used to leave it: the mission's name is copied
+			// into the title, unless the user had renamed the session.
+			await t.run(async (ctx) => {
+				await ctx.db.patch(sessionId, {
+					status: "completed",
+					existingMissionId: foreignMission,
+					title: stored,
+					isTitleCustom,
+				});
+			});
+
+			const session = await outsider().query(api.architectSessions.get, {
+				sessionId,
+			});
+			const list = await outsider().query(api.architectSessions.listRecent, {
+				workspaceId,
+			});
+			expect(session?.title).toBe(shown);
+			expect(list.sessions.map((s) => s.title)).toEqual([shown]);
+		});
 	});
 
 	describe("operations", () => {
