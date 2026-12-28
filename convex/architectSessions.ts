@@ -45,14 +45,20 @@ async function resolveDisplayTitle(
 	ctx: QueryCtx,
 	session: Doc<"architectSessions">,
 ): Promise<string | undefined> {
-	if (session.title) return session.title;
+	const mission = session.existingMissionId
+		? await ctx.db.get(session.existingMissionId)
+		: null;
+	// A row written before `create` and `complete` checked the workspace may hold
+	// a foreign mission, whose name is not this reader's to see. `complete` also
+	// copied that name into `title`, so there only a title the user chose is
+	// trusted.
+	const isForeign =
+		mission !== null && mission.workspaceId !== session.workspaceId;
 
-	if (session.existingMissionId) {
-		const mission = await ctx.db.get(session.existingMissionId);
-		// A row written before `create` and `complete` checked the workspace may
-		// hold a foreign mission: its name is not this reader's to see.
-		if (mission?.workspaceId === session.workspaceId) return mission.name;
+	if (session.title && (!isForeign || session.isTitleCustom)) {
+		return session.title;
 	}
+	if (mission && !isForeign) return mission.name;
 
 	const firstMessage = await ctx.db
 		.query("architectMessages")
