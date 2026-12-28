@@ -12,7 +12,11 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
-import { requireAuth, requireAuthWithWorkspace } from "./lib/auth";
+import {
+	requireAuth,
+	requireAuthWithWorkspace,
+	requireMissionInWorkspace,
+} from "./lib/auth";
 import { deriveTitleFromContent } from "./lib/titles";
 
 /**
@@ -45,7 +49,9 @@ async function resolveDisplayTitle(
 
 	if (session.existingMissionId) {
 		const mission = await ctx.db.get(session.existingMissionId);
-		if (mission) return mission.name;
+		// A row written before `create` and `complete` checked the workspace may
+		// hold a foreign mission: its name is not this reader's to see.
+		if (mission?.workspaceId === session.workspaceId) return mission.name;
 	}
 
 	const firstMessage = await ctx.db
@@ -81,14 +87,16 @@ export const create = mutation({
 			| undefined;
 
 		if (args.existingMissionId) {
-			const mission = await ctx.db.get(args.existingMissionId);
-			if (mission && mission.workspaceId === args.workspaceId) {
-				missionContext = {
-					missionId: args.existingMissionId,
-					missionName: mission.name,
-					missionBrief: mission.brief,
-				};
-			}
+			const mission = await requireMissionInWorkspace(
+				ctx,
+				args.existingMissionId,
+				args.workspaceId,
+			);
+			missionContext = {
+				missionId: args.existingMissionId,
+				missionName: mission.name,
+				missionBrief: mission.brief,
+			};
 		}
 
 		const sessionId = await ctx.db.insert("architectSessions", {
@@ -204,11 +212,13 @@ export const complete = mutation({
 		// the user already renamed the session (isTitleCustom), which must
 		// survive untouched, exactly like the first-exchange auto-title.
 		let titlePatch: { title: string } | undefined;
-		if (args.missionId && !session.isTitleCustom) {
-			const mission = await ctx.db.get(args.missionId);
-			if (mission) {
-				titlePatch = { title: mission.name };
-			}
+		if (args.missionId) {
+			const mission = await requireMissionInWorkspace(
+				ctx,
+				args.missionId,
+				session.workspaceId,
+			);
+			if (!session.isTitleCustom) titlePatch = { title: mission.name };
 		}
 
 		await ctx.db.patch(args.sessionId, {

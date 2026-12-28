@@ -122,6 +122,15 @@ export const claimOperation = httpAction(async (ctx, request) => {
 		);
 	}
 
+	// The response carries the mission's brief: same gate as getMissionContext
+	const hasAccess = await ctx.runQuery(
+		internal.operations.agentHasMissionAccess,
+		{ agentId: agent._id, missionId: operation.missionId },
+	);
+	if (!hasAccess) {
+		return errorResponse("Forbidden — mission of another workspace", 403);
+	}
+
 	// Status check — must be "pending"
 	if (operation.status !== "pending") {
 		return errorResponse(

@@ -19,7 +19,11 @@ import {
 	mutation,
 	query,
 } from "./_generated/server";
-import { getWorkspaceContext, requireAuthWithWorkspace } from "./lib/auth";
+import {
+	getWorkspaceContext,
+	requireAuthWithWorkspace,
+	requireMissionInWorkspace,
+} from "./lib/auth";
 
 /**
  * Detect whether granting `operationId` the dependency set `newDeps` would
@@ -244,7 +248,8 @@ export const listAll = query({
 		const missions = await Promise.all(missionIds.map((id) => ctx.db.get(id)));
 		const missionMap = new Map<string, string>();
 		for (const m of missions) {
-			if (m) missionMap.set(m._id, m.name);
+			// An older row may hold a mission of another workspace: not named here.
+			if (m?.workspaceId === args.workspaceId) missionMap.set(m._id, m.name);
 		}
 
 		return operations.map((op) => ({
@@ -294,6 +299,7 @@ export const create = mutation({
 	},
 	handler: async (ctx, args) => {
 		const { user } = await requireAuthWithWorkspace(ctx, args.workspaceId);
+		await requireMissionInWorkspace(ctx, args.missionId, args.workspaceId);
 
 		const now = Date.now();
 
@@ -580,7 +586,8 @@ export const getSiblingStatuses = internalQuery({
 });
 
 /**
- * Verify an agent has at least one operation in a mission.
+ * Verify an agent has at least one operation in a mission, counting only an
+ * operation of the mission's own workspace.
  * Enforces RBAC: agents cannot read missions they have no stake in.
  */
 export const agentHasMissionAccess = internalQuery({
@@ -589,10 +596,17 @@ export const agentHasMissionAccess = internalQuery({
 		missionId: v.id("missions"),
 	},
 	handler: async (ctx, { agentId, missionId }) => {
+		const mission = await ctx.db.get(missionId);
+		if (!mission) return false;
 		const op = await ctx.db
 			.query("operations")
 			.withIndex("by_assigned_agent", (q) => q.eq("assignedAgentId", agentId))
-			.filter((q) => q.eq(q.field("missionId"), missionId))
+			.filter((q) =>
+				q.and(
+					q.eq(q.field("missionId"), missionId),
+					q.eq(q.field("workspaceId"), mission.workspaceId),
+				),
+			)
 			.first();
 		return op !== null;
 	},
