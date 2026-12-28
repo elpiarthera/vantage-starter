@@ -6,6 +6,19 @@ All notable changes to VantageStarter are documented in this file.
 
 ## [Unreleased]
 
+### Fixed (2026-12-28 — `@ai-sdk/react` pinned: one `ai` version, no more `"latest"` dependencies)
+
+**Cause:** commit `09d4c0b` (2026-11-25) titled `chore(deps): @vantageos/cloud-identity to latest` re-resolved the lockfile while six dependencies were declared `"latest"`, and moved `@ai-sdk/react` from 2.0.93 to 4.0.193 — a new major.
+
+**Effect:** `@ai-sdk/react@4.0.193` depends on `ai@7.0.188`, which installed beside the declared `ai@^6.0.116` (two copies of `ai`). `components/chat/ChatPage.tsx` no longer typechecked (`tsc --noEmit` rc 2, error at line 206).
+
+**Fix:** `@ai-sdk/react` pinned to `3.0.118` (exact; it depends on `ai@6.0.116` exactly, the version already declared). The five other `"latest"` entries get a caret on their installed version: `@vercel/analytics ^2.0.1`, `geist ^1.9.2`, `immer ^11.2.14`, `use-sync-external-store ^1.6.0`, `zustand ^5.1.0`. The lockfile moved only these and the removed `ai@7` subtree; `use-sync-external-store` re-resolved 1.6.0 to 1.7.0, inside its range. `ChatPage.tsx` needed no change.
+
+CLASS:
+- definition: any dependency declared `"latest"` in `package.json`, so a lockfile refresh can move it across a major without a reviewed change.
+- sweep: `grep -n '": "latest"' package.json` -> (no output, rc 1)
+- remaining: 0
+
 ### Fixed (2026-10-25 — booking availability: slot overflow + DST one-pass defects)
 
 Two latent defects in `lib/booking/availability.ts` corrected under strict TDD (branch `tau/fix-availability-dst-slots`).
