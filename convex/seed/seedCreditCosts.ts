@@ -37,9 +37,9 @@ const CREDIT_COST_SEED: CreditCostSeed[] = [
 		category: "chat",
 	},
 	{
-		actionType: "architect_chat",
-		displayName: "Architect Chat Message",
-		credits: 2,
+		actionType: "architect_message",
+		displayName: "Architect Message",
+		credits: 1,
 		description:
 			"One message in an Architect session (mission planning, structured output).",
 		category: "chat",
