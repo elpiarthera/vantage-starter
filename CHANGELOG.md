@@ -68,6 +68,19 @@ CLASS:
 - sweep: `git grep -n -i "fonts.googleapis\|fonts.gstatic\|next/font/google" -- . ':!docs/example' ':!CHANGELOG.md' ':!pnpm-lock.yaml' ':!.claude'` -> only a comment in `__tests__/lib/design-system-provider-remount.test.tsx` that names the old Jest mock
 - remaining: 0 build-time font fetches
 
+### Fixed (2026-12-28 — a paid Polar order ends in credits or in a visible failure)
+
+**Cause:** in `convex/http.ts` the `order.paid` and `order.created` (renewal) handlers wrapped the credit grant in a `try` whose `catch` only logged, and several early returns (user row missing, product missing from `subscriptionTiers`, grant refused) also only logged. `@convex-dev/polar@0.9.2` (`dist/client/index.js:321-363`) answers 202 whenever the handler returns, so Polar saw a success and never sent the event again: a customer who paid got nothing, and nothing but a log line said so. The `purchases` write had its own swallowing `catch`.
+
+**Fix:** the handlers no longer swallow. A grant error, a paid product missing or disabled in `subscriptionTiers`, a grant mutation that refuses, and a one-time tier without `fulfillmentKind` now throw, so the webhook answers 500 and Polar redelivers (10 attempts, documented at docs.polar.sh/integrate/webhooks/delivery). A redelivery is safe: the component's own write is a separate, already committed mutation and an upsert guarded by `modifiedAt`; both grant mutations and `purchases` are idempotent per `polarOrderId` inside their own transaction. Cases no retry can change still answer 202 and log: customer without `userId` metadata, order without product, a renewal tier with no `monthlyCredits`, a repeated order, and a user row that no longer exists (`customer.metadata.userId` is our own Convex id, so a missing row is a deleted account, never "not synced yet"; the deletion cancels the subscription first, so `subscription.updated` always arrives after the row is gone and a 500 would fail ten times per deleted subscriber). For a paid order or renewal of a deleted account the log names the order and the user and says to refund it in Polar. `subscription.updated` had the same defect for an unknown product (the paid tier change was lost) and now throws too. No new table: the failed delivery in Polar's delivery log is the visible record, with its redeliver button once the owner has repaired the tier.
+
+**Limit to know:** Polar disables an endpoint after 10 consecutive failed events, so a misconfigured product that keeps failing can switch off every event of the endpoint until it is re-enabled in the Polar dashboard.
+
+CLASS:
+- definition: any handler in `convex/http.ts` that logs and returns (or catches and logs) on a condition a later delivery could fix, so the webhook answers success and the event is never replayed.
+- sweep: `git grep -n -E "console\.error|catch \(" -- convex/http.ts` -> line 36 (a comment) and lines 70, 82, 91, 185, 198, 225, 261, 275, each a case no retry can change (no `userId` metadata, deleted account, no product, missing ids, no `monthlyCredits`); no `catch (` remains
+- remaining: 3 traced, not fixed here: no handler for `order.refunded` (credits are not taken back), none for `subscription.canceled` / `subscription.revoked`, and `subscription.updated` applies a tier only when the status is `active` or `trialing`, so a revoked plan keeps its `userCredits.subscriptionTier`.
+
 ### Changed (2026-12-28 — fonts: a page preloads only Geist and Geist Mono, the other 20 families load when text uses them)
 
 **Cause:** none of the 22 `next/font/local` calls set `preload`, so `next/font` preloaded one file per family on every page: 22 files, 1,522,168 bytes at first load, while the landing page shows two families (Geist, Geist Mono).

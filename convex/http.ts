@@ -20,6 +20,30 @@ const http = httpRouter();
  * - order.paid: Add credits from one-time purchases (AFTER payment succeeds)
  * - order.created: Add monthly credits from subscription renewals
  * - subscription.updated: Log subscription changes
+ *
+ * ANSWER POLICY (read before editing any handler below)
+ * The component answers 202 when the handler returns and rethrows when it
+ * throws, which Convex turns into HTTP 500, so Polar redelivers (10 attempts,
+ * https://docs.polar.sh/integrate/webhooks/delivery). The component's own
+ * write runs in its own committed mutation before the handler, and is an
+ * upsert guarded by modifiedAt, so a redelivery repeats it harmlessly. So:
+ *  - RETRY (throw): anything a later delivery can fix. An unexpected error, a
+ *    paid product missing (or disabled) in subscriptionTiers, a one_time tier
+ *    without fulfillmentKind. The grant
+ *    mutations are idempotent per polarOrderId, so a redelivery never grants
+ *    twice. Polar's delivery log then shows the failure and offers a redeliver
+ *    button once the owner has repaired the configuration.
+ *  - ACCEPT (return + console.error): an event no retry can change. A
+ *    customer with no userId metadata (not created by this app), an order
+ *    with no product, a tier that grants nothing by design, and a user row
+ *    that no longer exists: customer.metadata.userId is our own Convex id, so
+ *    the row existed and a missing one is a deleted account, never "not synced
+ *    yet". Retrying it would fail ten times per deleted subscriber (the
+ *    account deletion cancels the subscription, so subscription.updated
+ *    always arrives after the row is gone) and Polar would disable the
+ *    endpoint.
+ * Polar disables an endpoint after 10 consecutive failed events: keep the
+ * retry list to cases a later delivery can fix.
  */
 polar.registerRoutes(http, {
 	path: "/polar/events", // Default path, must match webhook URL in Polar dashboard
@@ -54,10 +78,10 @@ polar.registerRoutes(http, {
 				convexUserId,
 			});
 			if (!user) {
-				console.error("User not found for order.paid", {
-					convexUserId,
-					orderId,
-				});
+				// A deleted account: final, a retry cannot bring the row back.
+				console.error(
+					`order.paid ${orderId}: PAID order for user ${convexUserId} who has no account any more, nothing credited, refund it in Polar`,
+				);
 				return;
 			}
 
@@ -75,11 +99,12 @@ polar.registerRoutes(http, {
 			);
 
 			if (!tier) {
-				console.error(
-					"Unknown product ID in order.paid — not found in subscriptionTiers",
-					{ productId, orderId },
+				// Configuration error on a PAID order: retry, so the grant lands as
+				// soon as the owner adds or re-enables the tier, and the failure
+				// shows in Polar's delivery log until then.
+				throw new Error(
+					`order.paid ${orderId}: product ${productId} is not an active row of subscriptionTiers, paid order not credited`,
 				);
-				return;
 			}
 
 			// Subscriptions: grant initialCredits. Credit packages: initialCredits + bonusCredits.
@@ -88,46 +113,52 @@ polar.registerRoutes(http, {
 					? tier.initialCredits
 					: tier.initialCredits + (tier.bonusCredits ?? 0);
 
-			try {
-				const result = await ctx.runMutation(
-					internal.credits.addPurchaseCredits,
-					{
-						clerkUserId: user.clerkUserId,
-						polarOrderId: orderId,
-						polarProductId: productId,
-						creditAmount,
-					},
-				);
+			// No try/catch: an error must reach the component so the webhook
+			// answers 500 and Polar redelivers. addPurchaseCredits is idempotent
+			// per polarOrderId (checked inside its own transaction).
+			const result = await ctx.runMutation(
+				internal.credits.addPurchaseCredits,
+				{
+					clerkUserId: user.clerkUserId,
+					polarOrderId: orderId,
+					polarProductId: productId,
+					creditAmount,
+				},
+			);
 
-				if (result.success) {
-					if (result.alreadyProcessed) {
-						console.log(`Order ${orderId} already processed (idempotency)`);
-					} else {
-						console.log(
-							`Credits added for order ${orderId}: ${creditAmount} credits`,
-						);
-					}
-				} else {
-					console.error("Failed to add credits for order.paid:", result.reason);
-				}
-			} catch (error) {
-				console.error("Error processing order.paid:", error);
+			if (!result.success) {
+				throw new Error(
+					`order.paid ${orderId}: credit grant refused (${result.reason ?? "unknown"})`,
+				);
+			}
+			if (result.alreadyProcessed) {
+				console.log(`Order ${orderId} already processed (idempotency)`);
+			} else {
+				console.log(
+					`Credits added for order ${orderId}: ${creditAmount} credits`,
+				);
 			}
 
 			// Record a `purchases` row for one-time products (credit packages
-			// and any other one_time SKU) — separate try/catch so a failure
-			// here never touches the credits grant above.
+			// and any other one_time SKU). It runs AFTER the grant and also
+			// throws: on redelivery the grant is a no-op and only the missing row
+			// is written (recordFromWebhookOrder is idempotent per order).
 			if (tier.productType === "one_time") {
-				try {
-					await ctx.runMutation(internal.purchases.recordFromWebhookOrder, {
+				const recorded = await ctx.runMutation(
+					internal.purchases.recordFromWebhookOrder,
+					{
 						userId: user.clerkUserId,
 						productKey: tier.tierKey,
 						productType: tier.productType,
 						fulfillmentKind: tier.fulfillmentKind,
 						polarOrderId: orderId,
-					});
-				} catch (error) {
-					console.error("Error recording purchase for order.paid:", error);
+					},
+				);
+				if (!recorded.recorded) {
+					// one_time tier without fulfillmentKind: a configuration error.
+					throw new Error(
+						`order.paid ${orderId}: purchase not recorded, set fulfillmentKind on tier ${tier.tierKey}`,
+					);
 				}
 			}
 		},
@@ -163,39 +194,44 @@ polar.registerRoutes(http, {
 				convexUserId,
 			});
 			if (!user) {
-				console.error("User not found for order.created renewal", {
-					convexUserId,
-					orderId,
-				});
+				// A deleted account: final, same reason as order.paid.
+				console.error(
+					`order.created ${orderId}: PAID renewal for user ${convexUserId} who has no account any more, nothing credited, refund it in Polar`,
+				);
 				return;
 			}
 
-			try {
-				const result = await ctx.runMutation(
-					internal.credits.addMonthlyRenewalCreditsFixed,
-					{
-						clerkUserId: user.clerkUserId,
-						polarSubscriptionId: subscriptionId,
-						polarOrderId: orderId,
-						polarProductId: productId,
-					},
-				);
+			// No try/catch, same reason as order.paid.
+			const result = await ctx.runMutation(
+				internal.credits.addMonthlyRenewalCreditsFixed,
+				{
+					clerkUserId: user.clerkUserId,
+					polarSubscriptionId: subscriptionId,
+					polarOrderId: orderId,
+					polarProductId: productId,
+				},
+			);
 
-				if (result.success) {
-					console.log(`Monthly renewal credits added for order ${orderId}`);
-				} else {
-					if (result.reason === "duplicate") {
-						console.log(`Renewal ${orderId} already processed (idempotency)`);
-					} else {
-						console.error(
-							"Failed to add monthly renewal credits:",
-							result.reason,
-						);
-					}
-				}
-			} catch (error) {
-				console.error("Error processing order.created renewal:", error);
+			if (result.success) {
+				console.log(`Monthly renewal credits added for order ${orderId}`);
+				return;
 			}
+			if (result.reason === "duplicate") {
+				console.log(`Renewal ${orderId} already processed (idempotency)`);
+				return;
+			}
+			if (result.reason === "tier_has_no_monthly_credits") {
+				// Grants nothing by design: a retry would change nothing.
+				console.error(
+					`order.created ${orderId}: tier for ${productId} has no monthlyCredits, nothing to grant`,
+				);
+				return;
+			}
+			// tier_not_found, tier_disabled, failed_to_get_user_credits: a paid
+			// renewal that was not credited. Retry until the owner repairs it.
+			throw new Error(
+				`order.created ${orderId}: renewal credit grant refused (${result.reason})`,
+			);
 		},
 
 		// ============================================
@@ -234,10 +270,11 @@ polar.registerRoutes(http, {
 			});
 
 			if (!user) {
-				console.error("subscription.updated: User not found", {
-					convexUserId,
-					subscriptionId: event.data.id,
-				});
+				// A deleted account (the deletion cancels the subscription first):
+				// nothing left to update.
+				console.error(
+					`subscription.updated ${event.data.id}: user ${convexUserId} has no account any more, nothing to update`,
+				);
 				return;
 			}
 
@@ -263,9 +300,10 @@ polar.registerRoutes(http, {
 						`Subscription tier updated: ${tier.tierKey} for user ${user.clerkUserId}`,
 					);
 				} else {
-					console.error(
-						"subscription.updated: Unknown productId — tier not found in DB",
-						{ productId: event.data.productId, subscriptionId: event.data.id },
+					// The paid plan would never reach the user. Retry until the
+					// owner adds the tier.
+					throw new Error(
+						`subscription.updated ${event.data.id}: product ${event.data.productId} is not an active row of subscriptionTiers, tier not applied`,
 					);
 				}
 			}
